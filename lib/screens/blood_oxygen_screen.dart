@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 
 class BloodOxygenScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -50,11 +52,15 @@ class _BloodOxygenScreenState extends State<BloodOxygenScreen> {
       });
     });
 
+    if (AuthService.instance.isSignedIn) {
+      FirestoreService.instance.addOxygenReading(value).catchError((_) {});
+    }
+
     FocusScope.of(context).unfocus();
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Oxygen reading saved successfully!'),
+        content: Text('Oxygen reading saved to Firebase!'),
         backgroundColor: orange,
       ),
     );

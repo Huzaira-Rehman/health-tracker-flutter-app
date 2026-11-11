@@ -1,5 +1,6 @@
-
 import 'package:flutter/foundation.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 
 class GlucoseReading {
   final int value;
@@ -15,52 +16,21 @@ class GlucoseReading {
 
 class GlucoseData {
   static final ValueNotifier<List<GlucoseReading>> readings =
-  ValueNotifier([
-    GlucoseReading(
-      value: 95,
-      type: 'Before meal',
-      date: DateTime.now().subtract(const Duration(days: 6)),
-    ),
-    GlucoseReading(
-      value: 102,
-      type: 'After meal',
-      date: DateTime.now().subtract(const Duration(days: 5)),
-    ),
-    GlucoseReading(
-      value: 91,
-      type: 'Fasting',
-      date: DateTime.now().subtract(const Duration(days: 4)),
-    ),
-    GlucoseReading(
-      value: 98,
-      type: 'Before meal',
-      date: DateTime.now().subtract(const Duration(days: 3)),
-    ),
-    GlucoseReading(
-      value: 106,
-      type: 'After meal',
-      date: DateTime.now().subtract(const Duration(days: 2)),
-    ),
-    GlucoseReading(
-      value: 94,
-      type: 'Fasting',
-      date: DateTime.now().subtract(const Duration(days: 1)),
-    ),
-    GlucoseReading(
-      value: 92,
-      type: 'Fasting',
-      date: DateTime.now(),
-    ),
-  ]);
+      ValueNotifier<List<GlucoseReading>>([]);
 
   static void addReading(int value, String type) {
     readings.value = [
-      ...readings.value,
       GlucoseReading(
         value: value,
         type: type,
         date: DateTime.now(),
       ),
+      ...readings.value,
     ];
+    if (AuthService.instance.isSignedIn) {
+      FirestoreService.instance
+          .addGlucoseReading(value, type)
+          .catchError((_) {});
+    }
   }
 }

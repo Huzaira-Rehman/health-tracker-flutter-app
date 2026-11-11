@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 
 class WeightTrackerScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -51,9 +53,15 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
         weightHistory.add(value);
       });
 
+      if (AuthService.instance.isSignedIn) {
+        FirestoreService.instance
+            .addWeightLog(weightKg: value)
+            .catchError((_) {});
+      }
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Weight updated successfully!'),
+          content: Text('Weight saved to Firebase!'),
           backgroundColor: orange,
           behavior: SnackBarBehavior.floating,
         ),

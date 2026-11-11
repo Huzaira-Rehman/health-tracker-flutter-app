@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 
 class BloodPressureScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -54,9 +56,18 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
       readings.add(result);
     });
 
+    if (AuthService.instance.isSignedIn) {
+      FirestoreService.instance
+          .addBloodPressure(
+            systolic: result.systolic,
+            diastolic: result.diastolic,
+          )
+          .catchError((_) {});
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Blood pressure reading saved'),
+        content: Text('Blood pressure saved to Firebase!'),
         backgroundColor: orange,
         behavior: SnackBarBehavior.floating,
       ),

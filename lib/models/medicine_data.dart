@@ -1,8 +1,10 @@
-
 import 'package:flutter/foundation.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 
 class Medicine {
   final int id;
+  final String? docId;
   final String name;
   final String dosage;
   final String type;
@@ -13,6 +15,7 @@ class Medicine {
 
   Medicine({
     required this.id,
+    this.docId,
     required this.name,
     required this.dosage,
     required this.type,
@@ -24,39 +27,10 @@ class Medicine {
 }
 
 class MedicineData {
-  static int _nextId = 4;
+  static int _nextId = 1;
 
   static final ValueNotifier<List<Medicine>> medicines =
-  ValueNotifier([
-    Medicine(
-      id: 1,
-      name: 'Vitamin D',
-      dosage: '1000 IU',
-      type: 'Tablet',
-      time: '08:00 AM',
-      instruction: 'After breakfast',
-      createdAt: DateTime.now(),
-      taken: true,
-    ),
-    Medicine(
-      id: 2,
-      name: 'Vitamin C',
-      dosage: '500 mg',
-      type: 'Tablet',
-      time: '01:00 PM',
-      instruction: 'After lunch',
-      createdAt: DateTime.now(),
-    ),
-    Medicine(
-      id: 3,
-      name: 'Multivitamin',
-      dosage: '1 tablet',
-      type: 'Capsule',
-      time: '08:00 PM',
-      instruction: 'After dinner',
-      createdAt: DateTime.now(),
-    ),
-  ]);
+      ValueNotifier<List<Medicine>>([]);
 
   static void addMedicine({
     required String name,
@@ -65,10 +39,11 @@ class MedicineData {
     required String time,
     required String instruction,
   }) {
+    final localId = _nextId++;
     medicines.value = [
       ...medicines.value,
       Medicine(
-        id: _nextId++,
+        id: localId,
         name: name,
         dosage: dosage,
         type: type,
@@ -77,6 +52,18 @@ class MedicineData {
         createdAt: DateTime.now(),
       ),
     ];
+
+    if (AuthService.instance.isSignedIn) {
+      FirestoreService.instance
+          .addMedicine(
+            name: name,
+            dosage: dosage,
+            type: type,
+            time: time,
+            instruction: instruction,
+          )
+          .catchError((_) => null);
+    }
   }
 
   static void updateMedicine({
@@ -87,10 +74,13 @@ class MedicineData {
     required String time,
     required String instruction,
   }) {
+    String? targetDocId;
     medicines.value = medicines.value.map((medicine) {
       if (medicine.id == id) {
+        targetDocId = medicine.docId;
         return Medicine(
           id: medicine.id,
+          docId: medicine.docId,
           name: name,
           dosage: dosage,
           type: type,
@@ -102,29 +92,60 @@ class MedicineData {
       }
       return medicine;
     }).toList();
+
+    if (AuthService.instance.isSignedIn && targetDocId != null) {
+      FirestoreService.instance
+          .updateMedicine(
+            docId: targetDocId!,
+            name: name,
+            dosage: dosage,
+            type: type,
+            time: time,
+            instruction: instruction,
+          )
+          .catchError((_) {});
+    }
   }
 
   static void deleteMedicine(int id) {
+    final match = medicines.value.where((m) => m.id == id).toList();
+    final docId = match.isNotEmpty ? match.first.docId : null;
+
     medicines.value = medicines.value
         .where((medicine) => medicine.id != id)
         .toList();
+
+    if (AuthService.instance.isSignedIn && docId != null) {
+      FirestoreService.instance.deleteMedicine(docId).catchError((_) {});
+    }
   }
 
   static void toggleTaken(int id) {
+    String? targetDocId;
+    bool nextTaken = false;
     medicines.value = medicines.value.map((medicine) {
       if (medicine.id == id) {
+        targetDocId = medicine.docId;
+        nextTaken = !medicine.taken;
         return Medicine(
           id: medicine.id,
+          docId: medicine.docId,
           name: medicine.name,
           dosage: medicine.dosage,
           type: medicine.type,
           time: medicine.time,
           instruction: medicine.instruction,
           createdAt: medicine.createdAt,
-          taken: !medicine.taken,
+          taken: nextTaken,
         );
       }
       return medicine;
     }).toList();
+
+    if (AuthService.instance.isSignedIn && targetDocId != null) {
+      FirestoreService.instance
+          .toggleMedicineTaken(targetDocId!, nextTaken)
+          .catchError((_) {});
+    }
   }
 }

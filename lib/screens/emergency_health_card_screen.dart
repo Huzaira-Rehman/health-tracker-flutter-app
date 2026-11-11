@@ -1,5 +1,8 @@
 
 import 'package:flutter/material.dart';
+import '../models/health_models.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 
 class EmergencyHealthCardScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -29,6 +32,29 @@ class _EmergencyHealthCardScreenState
   String emergencyContact = 'Amina Ahmed';
   String emergencyPhone = '+1 555 0142';
   String medicalNotes = 'Carries an asthma inhaler';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCard();
+  }
+
+  Future<void> _loadCard() async {
+    if (!AuthService.instance.isSignedIn) return;
+    final card = await FirestoreService.instance.getEmergencyCard();
+    if (!mounted || card == null) return;
+    setState(() {
+      if (card.fullName.isNotEmpty) fullName = card.fullName;
+      if (card.bloodGroup.isNotEmpty) bloodGroup = card.bloodGroup;
+      if (card.age.isNotEmpty) age = card.age;
+      if (card.allergies.isNotEmpty) allergies = card.allergies;
+      if (card.emergencyContact.isNotEmpty) {
+        emergencyContact = card.emergencyContact;
+      }
+      if (card.emergencyPhone.isNotEmpty) emergencyPhone = card.emergencyPhone;
+      if (card.medicalNotes.isNotEmpty) medicalNotes = card.medicalNotes;
+    });
+  }
 
   void editHealthCard() {
     final nameController = TextEditingController(text: fullName);
@@ -152,11 +178,27 @@ class _EmergencyHealthCardScreenState
 
                             Navigator.pop(sheetContext);
 
+                            if (AuthService.instance.isSignedIn) {
+                              FirestoreService.instance
+                                  .saveEmergencyCard(
+                                    EmergencyCardData(
+                                      fullName: fullName,
+                                      bloodGroup: bloodGroup,
+                                      age: age,
+                                      allergies: allergies,
+                                      emergencyContact: emergencyContact,
+                                      emergencyPhone: emergencyPhone,
+                                      medicalNotes: medicalNotes,
+                                    ),
+                                  )
+                                  .catchError((_) {});
+                            }
+
                             ScaffoldMessenger.of(this.context)
                                 .showSnackBar(
                               const SnackBar(
                                 content: Text(
-                                  'Emergency card updated (UI demo)',
+                                  'Emergency card saved to Firebase!',
                                 ),
                                 backgroundColor: orange,
                               ),

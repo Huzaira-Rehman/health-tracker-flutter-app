@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import '../services/ai_service.dart';
+import '../services/firestore_service.dart';
 
 class WeeklyHealthReportScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -31,6 +33,94 @@ class _WeeklyHealthReportScreenState
   static const Color peach = Color(0xFFFFF1EA);
 
   int selectedWeek = 0;
+  bool _loadingAiSummary = false;
+  String? _aiSummary;
+  String? _aiError;
+
+  Future<void> _generateAiSummary() async {
+    if (_loadingAiSummary) return;
+    setState(() {
+      _loadingAiSummary = true;
+      _aiError = null;
+    });
+    try {
+      final data = await FirestoreService.instance.loadLast7DaysSummary();
+      final text = await AiService.instance.generateWeeklySummary(data);
+      await FirestoreService.instance
+          .saveAiInsight(type: 'weekly_report', content: text, metadata: data)
+          .catchError((_) {});
+      if (!mounted) return;
+      setState(() => _aiSummary = text);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _aiError = e.toString());
+    } finally {
+      if (mounted) setState(() => _loadingAiSummary = false);
+    }
+  }
+
+  Widget _buildAiSummaryCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: peach,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFFFDCCF)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_awesome_rounded, color: orange, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'AI Weekly Insight',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: dark,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _loadingAiSummary ? null : _generateAiSummary,
+                child: Text(
+                  _aiSummary == null ? 'Generate' : 'Refresh',
+                  style: const TextStyle(
+                    color: orange,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (_loadingAiSummary)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Center(child: CircularProgressIndicator(color: orange)),
+            )
+          else if (_aiError != null)
+            Text(
+              _aiError!,
+              style: const TextStyle(fontSize: 12, color: muted, height: 1.4),
+            )
+          else if (_aiSummary != null)
+            Text(
+              _aiSummary!,
+              style: const TextStyle(fontSize: 13, color: dark, height: 1.5),
+            )
+          else
+            const Text(
+              'Tap "Generate" to analyze your real last 7 days of Firestore health logs with Gemini AI.',
+              style: TextStyle(fontSize: 12, color: muted, height: 1.4),
+            ),
+        ],
+      ),
+    );
+  }
 
   final List<List<double>> weeklyProgress = [
     [0.55, 0.68, 0.62, 0.80, 0.74, 0.91, 0.82],
@@ -589,8 +679,10 @@ class _WeeklyHealthReportScreenState
             const SizedBox(height: 13),
             buildHighlights(),
             const SizedBox(height: 18),
+            _buildAiSummaryCard(),
+            const SizedBox(height: 14),
             const Text(
-              'This report currently uses demonstration data. Connect tracker data for personalized weekly summaries.',
+              'AI insights are generated from your saved Firebase logs and are for general wellness only.',
               style: TextStyle(
                 fontSize: 11,
                 color: muted,

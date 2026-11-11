@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 
 class MoodTrackerScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -76,13 +78,28 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
   String? lastSavedNote;
 
   void saveMood() {
+    final moodLabel = moods[selectedMood];
+    final note = noteController.text.trim();
+    final factorsSnapshot = selectedFactors.toList();
+
     setState(() {
       lastSavedMood = selectedMood;
-      lastSavedNote = noteController.text.trim();
+      lastSavedNote = note;
 
       int weekdayIndex = DateTime.now().weekday - 1;
       weeklyMoods[weekdayIndex] = selectedMood;
     });
+
+    if (AuthService.instance.isSignedIn) {
+      FirestoreService.instance
+          .addMoodLog(
+            moodIndex: selectedMood,
+            moodLabel: moodLabel,
+            factors: factorsSnapshot,
+            note: note,
+          )
+          .catchError((_) {});
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(

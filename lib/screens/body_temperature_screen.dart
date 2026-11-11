@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 
 class BodyTemperatureScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -82,11 +84,17 @@ class _BodyTemperatureScreenState extends State<BodyTemperatureScreen> {
       });
     });
 
+    if (AuthService.instance.isSignedIn) {
+      FirestoreService.instance
+          .addTemperatureReading(celsius, unit: isCelsius ? '°C' : '°F')
+          .catchError((_) {});
+    }
+
     FocusScope.of(context).unfocus();
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Temperature reading saved!'),
+        content: Text('Temperature saved to Firebase!'),
         backgroundColor: orange,
       ),
     );

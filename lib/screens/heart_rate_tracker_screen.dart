@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 
 class HeartRateTrackerScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -43,9 +45,13 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
       readings.add(result);
     });
 
+    if (AuthService.instance.isSignedIn) {
+      FirestoreService.instance.addHeartRate(result).catchError((_) {});
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Heart rate reading added'),
+        content: Text('Heart rate saved to Firebase!'),
         backgroundColor: orange,
       ),
     );

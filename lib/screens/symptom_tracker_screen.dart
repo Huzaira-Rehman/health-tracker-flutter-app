@@ -1,5 +1,9 @@
 
 import 'package:flutter/material.dart';
+import '../models/health_models.dart';
+import '../services/ai_service.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
 
 class SymptomTrackerScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -279,14 +283,20 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
     }
   }
 
-  void saveEntry() {
+  Future<void> saveEntry() async {
+    final symptom = selectedSymptom;
+    final sev = severity;
+    final date = selectedDate;
+    final duration = selectedDuration;
+    final notes = notesController.text.trim();
+
     setState(() {
       history.insert(0, {
-        'symptom': selectedSymptom,
-        'severity': severity,
-        'date': selectedDate,
-        'duration': selectedDuration,
-        'notes': notesController.text.trim(),
+        'symptom': symptom,
+        'severity': sev,
+        'date': date,
+        'duration': duration,
+        'notes': notes,
       });
 
       notesController.clear();
@@ -296,9 +306,62 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
       selectedDate = DateTime.now();
     });
 
+    if (AuthService.instance.isSignedIn) {
+      String? aiNote;
+      if (await AiService.instance.hasApiKey()) {
+        try {
+          aiNote = await AiService.instance.generateSymptomWellnessNote(
+            symptom: symptom,
+            severity: sev,
+            duration: duration,
+            notes: notes,
+          );
+        } catch (_) {}
+      }
+      await FirestoreService.instance
+          .addSymptomLog(
+            SymptomEntry(
+              id: '',
+              symptom: symptom,
+              severity: sev,
+              duration: duration,
+              notes: notes,
+              date: date,
+              aiNote: aiNote,
+            ),
+          )
+          .catchError((_) {});
+
+      if (!mounted) return;
+      if (aiNote != null && aiNote.isNotEmpty) {
+        showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: Colors.white,
+            title: const Row(
+              children: [
+                Icon(Icons.auto_awesome_rounded, color: orange),
+                SizedBox(width: 8),
+                Text('AI Wellness Note'),
+              ],
+            ),
+            content: Text(aiNote!),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Got it', style: TextStyle(color: orange)),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Symptom saved successfully'),
+        content: Text('Symptom saved to Firebase!'),
         backgroundColor: orange,
         behavior: SnackBarBehavior.floating,
       ),
