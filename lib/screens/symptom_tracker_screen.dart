@@ -1,9 +1,9 @@
 
 import 'package:flutter/material.dart';
-import '../models/health_models.dart';
-import '../services/ai_service.dart';
-import '../services/auth_service.dart';
-import '../services/firestore_service.dart';
+import '../utils/app_actions.dart';
+import '../repositories/health_repository.dart';
+import '../utils/error_messages.dart';
+import '../utils/app_themes.dart';
 
 class SymptomTrackerScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -20,9 +20,9 @@ class SymptomTrackerScreen extends StatefulWidget {
 
 class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7B8798);
-  static const Color background = Color(0xFFF6F7F9);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7B8798));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
   final TextEditingController notesController = TextEditingController();
 
@@ -53,22 +53,22 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
     'All day',
   ];
 
-  final List<Map<String, dynamic>> history = [
-    {
-      'symptom': 'Headache',
-      'severity': 3,
-      'date': DateTime.now(),
-      'duration': '45 min',
-      'notes': 'Started after afternoon class',
-    },
-    {
-      'symptom': 'Stomach discomfort',
-      'severity': 1,
-      'date': DateTime.now().subtract(const Duration(days: 2)),
-      'duration': '30 min',
-      'notes': '',
-    },
-  ];
+  bool _isSaving = false;
+
+  List<Map<String, dynamic>> get history => HealthRepository
+      .instance
+      .symptomRecords
+      .map(
+        (r) => {
+          'id': r.id,
+          'symptom': r.symptom,
+          'severity': r.severity,
+          'date': r.recordedAt,
+          'duration': r.duration,
+          'notes': r.notes,
+        },
+      )
+      .toList();
 
   @override
   void dispose() {
@@ -103,7 +103,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
       padding: const EdgeInsets.only(bottom: 7),
       child: Text(
         text.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 10,
           letterSpacing: 1.1,
           fontWeight: FontWeight.w700,
@@ -125,7 +125,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
         height: 48,
         padding: const EdgeInsets.symmetric(horizontal: 13),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.dynamicCard,
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: const Color(0xFFEBEDF0),
@@ -136,7 +136,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
             Expanded(
               child: Text(
                 text,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: dark,
@@ -166,7 +166,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
+                Text(
                   'Select symptom',
                   style: TextStyle(
                     fontSize: 19,
@@ -245,7 +245,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
           child: ListView(
             shrinkWrap: true,
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.all(20),
                 child: Text(
                   'Select duration',
@@ -284,94 +284,52 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
   }
 
   Future<void> saveEntry() async {
-    final symptom = selectedSymptom;
-    final sev = severity;
-    final date = selectedDate;
-    final duration = selectedDuration;
-    final notes = notesController.text.trim();
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
 
-    setState(() {
-      history.insert(0, {
-        'symptom': symptom,
-        'severity': sev,
-        'date': date,
-        'duration': duration,
-        'notes': notes,
+    try {
+      await HealthRepository.instance.addSymptom(
+        symptom: selectedSymptom,
+        severity: severity,
+        duration: selectedDuration,
+        notes: notesController.text.trim(),
+        recordedAt: selectedDate,
+      );
+      if (!mounted) return;
+      setState(() {
+        notesController.clear();
+        selectedSymptom = 'Headache';
+        severity = 3;
+        selectedDuration = '45 min';
+        selectedDate = DateTime.now();
       });
 
-      notesController.clear();
-      selectedSymptom = 'Headache';
-      severity = 3;
-      selectedDuration = '45 min';
-      selectedDate = DateTime.now();
-    });
-
-    if (AuthService.instance.isSignedIn) {
-      String? aiNote;
-      if (await AiService.instance.hasApiKey()) {
-        try {
-          aiNote = await AiService.instance.generateSymptomWellnessNote(
-            symptom: symptom,
-            severity: sev,
-            duration: duration,
-            notes: notes,
-          );
-        } catch (_) {}
-      }
-      await FirestoreService.instance
-          .addSymptomLog(
-            SymptomEntry(
-              id: '',
-              symptom: symptom,
-              severity: sev,
-              duration: duration,
-              notes: notes,
-              date: date,
-              aiNote: aiNote,
-            ),
-          )
-          .catchError((_) {});
-
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Symptom saved successfully'),
+          backgroundColor: orange,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (error) {
       if (!mounted) return;
-      if (aiNote != null && aiNote.isNotEmpty) {
-        showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            backgroundColor: Colors.white,
-            title: const Row(
-              children: [
-                Icon(Icons.auto_awesome_rounded, color: orange),
-                SizedBox(width: 8),
-                Text('AI Wellness Note'),
-              ],
-            ),
-            content: Text(aiNote!),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Got it', style: TextStyle(color: orange)),
-              ),
-            ],
-          ),
-        );
-        return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
       }
     }
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Symptom saved to Firebase!'),
-        backgroundColor: orange,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
   }
 
   void showEntryDetails(Map<String, dynamic> entry) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       builder: (context) {
         return SafeArea(
           child: Padding(
@@ -382,7 +340,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
               children: [
                 Text(
                   entry['symptom'] as String,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                     color: dark,
@@ -404,7 +362,32 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
                 Text(
                   'Notes: ${(entry['notes'] as String).isEmpty ? 'No notes' : entry['notes']}',
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      final id = entry['id'] as String?;
+                      Navigator.pop(context);
+                      if (id == null || id.isEmpty) return;
+                      try {
+                        await HealthRepository.instance.deleteSymptom(id);
+                      } catch (error) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          SnackBar(
+                            content: Text(ErrorMessages.fromFirestore(error)),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: const Text('Delete entry'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.red.shade700,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -434,7 +417,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: const Color(0xFFFFF1EA),
+                color: AppColors.dynamicPeach(const Color(0xFFFFF1EA)),
                 borderRadius: BorderRadius.circular(11),
               ),
               child: const Icon(
@@ -450,7 +433,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
                 children: [
                   Text(
                     entry['symptom'] as String,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: dark,
@@ -459,7 +442,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
                   const SizedBox(height: 4),
                   Text(
                     '${shortDate(entry['date'] as DateTime)} · ${severityText(entry['severity'] as int)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       color: muted,
                     ),
@@ -467,7 +450,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
                 ],
               ),
             ),
-            const Icon(
+            Icon(
               Icons.chevron_right_rounded,
               size: 18,
               color: muted,
@@ -480,13 +463,17 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 15, 20, 30),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        final entries = history;
+        return ColoredBox(
+          color: background,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 15, 20, 30),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
             Row(
               children: [
                 InkWell(
@@ -496,10 +483,10 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.dynamicCard,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.arrow_back_ios_new_rounded,
                       size: 17,
                       color: dark,
@@ -507,7 +494,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -531,22 +518,26 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
                     ],
                   ),
                 ),
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.notifications_none_rounded,
-                    color: dark,
+                InkWell(
+                  onTap: () => AppActions.openNotifications?.call(),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.dynamicCard,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      color: dark,
+                    ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 27),
-            const Text(
+            Text(
               'Record a symptom',
               style: TextStyle(
                 fontSize: 23,
@@ -555,7 +546,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
               ),
             ),
             const SizedBox(height: 7),
-            const Text(
+            Text(
               'Keep a simple timeline you can review or share if you choose.',
               style: TextStyle(
                 fontSize: 12,
@@ -577,7 +568,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
                 vertical: 15,
               ),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.dynamicCard,
                 borderRadius: BorderRadius.circular(13),
                 border: Border.all(
                   color: const Color(0xFFEBEDF0),
@@ -614,7 +605,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
             const SizedBox(height: 8),
             Text(
               'Level $severity of 5 · ${severityText(severity)}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 color: muted,
               ),
@@ -657,12 +648,12 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
               maxLines: 2,
               decoration: InputDecoration(
                 hintText: 'What were you doing when it started?',
-                hintStyle: const TextStyle(
+                hintStyle: TextStyle(
                   fontSize: 12,
                   color: muted,
                 ),
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: AppColors.dynamicCard,
                 contentPadding: const EdgeInsets.all(14),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(13),
@@ -702,7 +693,7 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
               ),
             ),
             const SizedBox(height: 26),
-            const Text(
+            Text(
               'Recent history',
               style: TextStyle(
                 fontSize: 16,
@@ -713,19 +704,31 @@ class _SymptomTrackerScreenState extends State<SymptomTrackerScreen> {
             const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.dynamicCard,
                 borderRadius: BorderRadius.circular(15),
               ),
-              child: Column(
-                children: history
-                    .take(5)
-                    .map((entry) => historyTile(entry))
-                    .toList(),
-              ),
+              child: entries.isEmpty
+                  ? Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Center(
+                        child: Text(
+                          'No symptoms logged yet.',
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
+                      ),
+                    )
+                  : Column(
+                      children: entries
+                          .take(5)
+                          .map((entry) => historyTile(entry))
+                          .toList(),
+                    ),
             ),
           ],
         ),
       ),
+        );
+      },
     );
   }
 }

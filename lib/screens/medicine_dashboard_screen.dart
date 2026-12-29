@@ -1,7 +1,11 @@
 
 import 'package:flutter/material.dart';
 import '../models/medicine_data.dart';
+import '../repositories/health_repository.dart';
+import '../services/local_notification_service.dart';
+import '../utils/error_messages.dart';
 import 'edit_medicine_screen.dart';
+import '../utils/app_themes.dart';
 
 class MedicineDashboardScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -20,9 +24,9 @@ class MedicineDashboardScreen extends StatefulWidget {
 
 class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
-  static const Color background = Color(0xFFF6F7F9);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
   void _message(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -34,14 +38,26 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
     );
   }
 
-  void _toggleMedicine(Medicine medicine) {
-    MedicineData.toggleTaken(medicine.id);
+  Future<void> _toggleMedicine(Medicine medicine) async {
+    final repo = HealthRepository.instance;
+    final uid = repo.uid;
+    if (uid == null || medicine.docId.isEmpty) {
+      _message('Please log in to update medicines.');
+      return;
+    }
 
-    _message(
-      medicine.taken
-          ? '${medicine.name} marked as pending'
-          : '${medicine.name} marked as taken',
-    );
+    try {
+      await repo.toggleMedicineTaken(medicine.toRecord(uid));
+      if (!mounted) return;
+      _message(
+        medicine.taken
+            ? '${medicine.name} marked as pending'
+            : '${medicine.name} marked as taken',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _message(ErrorMessages.fromFirestore(error));
+    }
   }
 
   void _editMedicine(Medicine medicine) {
@@ -71,7 +87,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.dynamicCard,
           title: const Text('Delete medicine?'),
           content: Text(
             'Are you sure you want to delete ${medicine.name}? '
@@ -82,7 +98,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
               onPressed: () {
                 Navigator.pop(context, false);
               },
-              child: const Text(
+              child: Text(
                 'Cancel',
                 style: TextStyle(color: dark),
               ),
@@ -104,9 +120,20 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
 
     if (!mounted || confirmed != true) return;
 
-    MedicineData.deleteMedicine(medicine.id);
-
-    _message('${medicine.name} deleted successfully');
+    try {
+      await HealthRepository.instance.deleteMedicine(medicine.docId);
+      try {
+        await LocalNotificationService.instance.cancelMedicineReminder(
+          medicine.docId,
+          uid: HealthRepository.instance.uid,
+        );
+      } catch (_) {}
+      if (!mounted) return;
+      _message('${medicine.name} deleted successfully');
+    } catch (error) {
+      if (!mounted) return;
+      _message(ErrorMessages.fromFirestore(error));
+    }
   }
 
   Widget _summaryCard(
@@ -119,7 +146,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.dynamicCard,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -129,7 +156,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
             const SizedBox(height: 12),
             Text(
               count,
-              style: const TextStyle(
+              style: TextStyle(
                 color: dark,
                 fontSize: 24,
                 fontWeight: FontWeight.w800,
@@ -138,7 +165,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
             const SizedBox(height: 5),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 color: muted,
                 fontSize: 10,
               ),
@@ -154,7 +181,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -165,7 +192,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                 width: 49,
                 height: 49,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF1EA),
+                  color: AppColors.dynamicPeach(const Color(0xFFFFF1EA)),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: const Icon(
@@ -181,7 +208,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                   children: [
                     Text(
                       medicine.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: dark,
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
@@ -190,7 +217,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                     const SizedBox(height: 5),
                     Text(
                       '${medicine.dosage} · ${medicine.type}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: muted,
                         fontSize: 11,
                       ),
@@ -199,7 +226,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                 ),
               ),
               PopupMenuButton<String>(
-                icon: const Icon(
+                icon: Icon(
                   Icons.more_vert_rounded,
                   color: dark,
                 ),
@@ -280,7 +307,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
           const SizedBox(height: 13),
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.access_time_rounded,
                 size: 16,
                 color: muted,
@@ -288,7 +315,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
               const SizedBox(width: 6),
               Text(
                 medicine.time,
-                style: const TextStyle(
+                style: TextStyle(
                   color: dark,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -299,7 +326,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                 child: Text(
                   medicine.instruction,
                   textAlign: TextAlign.end,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: muted,
                     fontSize: 11,
                   ),
@@ -377,10 +404,10 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.dynamicCard,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.arrow_back_ios_new_rounded,
                           size: 18,
                           color: dark,
@@ -388,7 +415,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'My medicines',
                         style: TextStyle(
@@ -464,7 +491,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                           value: progress,
                           minHeight: 9,
                           backgroundColor:
-                          Colors.white.withOpacity(0.3),
+                          Colors.white.withValues(alpha: 0.3),
                           valueColor:
                           const AlwaysStoppedAnimation<Color>(
                             Colors.white,
@@ -513,7 +540,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                   mainAxisAlignment:
                   MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Today’s schedule',
                       style: TextStyle(
                         color: dark,
@@ -537,10 +564,10 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(25),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.dynamicCard,
                       borderRadius: BorderRadius.circular(18),
                     ),
-                    child: const Center(
+                    child: Center(
                       child: Text(
                         'No medicines added yet',
                         style: TextStyle(color: muted),
@@ -578,7 +605,7 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                     color: const Color(0xFFFFF8F4),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: const Row(
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
@@ -589,10 +616,10 @@ class _MedicineDashboardScreenState extends State<MedicineDashboardScreen> {
                       SizedBox(width: 11),
                       Expanded(
                         child: Text(
-                          'This is a demonstration medicine schedule. '
-                              'Always follow your healthcare professional’s '
-                              'instructions. Marking a dose as taken '
-                              'does not verify that it was taken.',
+                          'Only store schedules supplied by you or your '
+                              'healthcare professional. Always follow your '
+                              'healthcare professional’s instructions. Marking '
+                              'a dose as taken does not verify that it was taken.',
                           style: TextStyle(
                             color: muted,
                             fontSize: 11,

@@ -1,5 +1,12 @@
 
 import 'package:flutter/material.dart';
+import '../utils/app_actions.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../utils/unit_converter.dart';
+import '../utils/error_messages.dart';
+import '../utils/health_calculations.dart';
+import '../utils/app_themes.dart';
 
 class BmiTrackerScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -15,52 +22,57 @@ class BmiTrackerScreen extends StatefulWidget {
 
 class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
-  static const Color background = Color(0xFFF6F7F9);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
-  double height = 165;
-  double weight = 62;
+  double? get height => HealthRepository.instance.heightCm;
+  double? get weight => HealthRepository.instance.latestWeightKg;
 
-  final List<double> bmiHistory = [
-    23.4,
-    23.1,
-    23.3,
-    22.9,
-    23.0,
-    22.7,
-    22.8,
-  ];
-
-  double get bmi {
-    final heightInMeters = height / 100;
-    return weight / (heightInMeters * heightInMeters);
+  List<double> get bmiHistory {
+    final h = height;
+    if (h == null || h <= 0) return const [];
+    return HealthRepository.instance.weightReadings
+        .take(7)
+        .toList()
+        .reversed
+        .map(
+          (r) => HealthCalculations.calculateBmi(
+            heightCm: h,
+            weightKg: r.value,
+          ),
+        )
+        .whereType<double>()
+        .toList();
   }
+
+  double? get bmi => HealthCalculations.calculateBmi(
+    heightCm: height,
+    weightKg: weight,
+  );
 
   String get bmiCategory {
-    if (bmi < 18.5) return 'Below standard range';
-    if (bmi < 25) return 'Within standard range';
-    if (bmi < 30) return 'Above standard range';
-    return 'Well above standard range';
+    final value = bmi;
+    if (value == null) return 'Add height & weight';
+    return HealthCalculations.bmiCategoryLabel(value);
   }
 
-  void _showEditMeasurements() {
-    showDialog<Map<String, double>>(
+  Future<void> _showEditMeasurements() async {
+    final result = await showDialog<Map<String, double>>(
       context: context,
       builder: (context) => _BmiEditDialog(
-        initialHeight: height,
-        initialWeight: weight,
+        initialHeight: height ?? 165,
+        initialWeight: weight ?? 62,
       ),
-    ).then((result) {
-      if (!mounted || result == null) return;
+    );
+    if (!mounted || result == null) return;
 
-      setState(() {
-        height = result['height']!;
-        weight = result['weight']!;
-        bmiHistory.removeAt(0);
-        bmiHistory.add(bmi);
-      });
-
+    try {
+      await HealthRepository.instance.updateHeightAndWeight(
+        heightCm: result['height']!,
+        weightKg: result['weight']!,
+      );
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Measurements updated successfully!'),
@@ -68,7 +80,15 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-    });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
   }
 
   Widget _header() {
@@ -81,10 +101,10 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.arrow_back_ios_new_rounded,
               size: 18,
               color: dark,
@@ -92,7 +112,7 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
           ),
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -117,16 +137,20 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
             ],
           ),
         ),
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Icon(
-            Icons.notifications_none_rounded,
-            color: dark,
+        InkWell(
+          onTap: () => AppActions.openNotifications?.call(),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.dynamicCard,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.notifications_none_rounded,
+              color: dark,
+            ),
           ),
         ),
       ],
@@ -138,7 +162,7 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
       width: double.infinity,
       height: 205,
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4EE),
+        color: AppColors.dynamicPeach(const Color(0xFFFFF4EE)),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: const Color(0xFFFFE8DB),
@@ -166,7 +190,7 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
                     width: 145,
                     height: 145,
                     child: CircularProgressIndicator(
-                      value: (bmi / 35).clamp(0.0, 1.0),
+                      value: bmi == null ? 0.0 : (bmi! / 35).clamp(0.0, 1.0),
                       strokeWidth: 11,
                       strokeCap: StrokeCap.round,
                       backgroundColor: const Color(0xFFE9EAEE),
@@ -178,8 +202,8 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        bmi.toStringAsFixed(1),
-                        style: const TextStyle(
+                        bmi == null ? '--' : bmi!.toStringAsFixed(1),
+                        style: TextStyle(
                           fontSize: 32,
                           fontWeight: FontWeight.w800,
                           color: dark,
@@ -189,7 +213,7 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
                       Text(
                         bmiCategory,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           color: muted,
                         ),
@@ -211,7 +235,7 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
         children: [
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               color: dark,
               fontSize: 14,
               fontWeight: FontWeight.w800,
@@ -220,7 +244,7 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
           const SizedBox(height: 5),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: muted,
               fontSize: 10,
             ),
@@ -231,27 +255,32 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
   }
 
   Widget _statistics() {
+    final imperial = AppPreferencesController.instance.isImperial;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 20),
       child: Row(
         children: [
           _statItem(
-            '${height.toStringAsFixed(0)} cm',
+            height == null
+                ? '--'
+                : UnitConverter.formatHeight(height!, imperial: imperial),
             'Height',
           ),
           Container(
             height: 35,
             width: 1,
-            color: const Color(0xFFE5E7EB),
+            color: AppColors.dynamicDivider(const Color(0xFFE5E7EB)),
           ),
           _statItem(
-            '${weight.toStringAsFixed(1)} kg',
+            weight == null
+                ? '--'
+                : UnitConverter.formatWeight(weight!, imperial: imperial),
             'Weight',
           ),
           Container(
             height: 35,
             width: 1,
-            color: const Color(0xFFE5E7EB),
+            color: AppColors.dynamicDivider(const Color(0xFFE5E7EB)),
           ),
           _statItem(
             '18.5–24.9',
@@ -268,14 +297,14 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 15, 12, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(20),
       ),
       child: CustomPaint(
         painter: _BmiChartPainter(
           values: List<double>.from(bmiHistory),
         ),
-        child: const Padding(
+        child: Padding(
           padding: EdgeInsets.only(
             left: 3,
             right: 3,
@@ -314,10 +343,10 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(16),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
@@ -344,69 +373,74 @@ class _BmiTrackerScreenState extends State<BmiTrackerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _header(),
-            const SizedBox(height: 22),
-            _bmiCard(),
-            _statistics(),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        return ColoredBox(
+          color: background,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Your trend',
-                  style: TextStyle(
-                    color: dark,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
+                _header(),
+                const SizedBox(height: 22),
+                _bmiCard(),
+                _statistics(),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Your trend',
+                      style: TextStyle(
+                        color: dark,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      '${bmiHistory.length} logs',
+                      style: const TextStyle(
+                        color: orange,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
-                const Text(
-                  '7 days',
-                  style: TextStyle(
-                    color: orange,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                const SizedBox(height: 13),
+                _trendChart(),
+                const SizedBox(height: 22),
+                _informationCard(),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: _showEditMeasurements,
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text(
+                      'Update measurements',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: orange,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 13),
-            _trendChart(),
-            const SizedBox(height: 22),
-            _informationCard(),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: _showEditMeasurements,
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text(
-                  'Update measurements',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: orange,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -482,7 +516,7 @@ class _BmiEditDialogState extends State<_BmiEditDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
       ),
@@ -612,7 +646,7 @@ class _BmiChartPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
-    final marker = points[points.length - 2];
+    final marker = points.last;
 
     canvas.drawCircle(
       marker,

@@ -1,5 +1,10 @@
 
 import 'package:flutter/material.dart';
+import '../utils/app_actions.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../utils/unit_converter.dart';
+import '../utils/app_themes.dart';
 
 class StreaksAchievementsScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -17,63 +22,76 @@ class StreaksAchievementsScreen extends StatefulWidget {
 class _StreaksAchievementsScreenState
     extends State<StreaksAchievementsScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color grey = Color(0xFF87909C);
-  static const Color background = Color(0xFFF7F8FA);
-  static const Color peach = Color(0xFFFFF1EB);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get grey => AppColors.dynamicMuted(const Color(0xFF87909C));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF7F8FA));
 
-  final List<_Achievement> achievements = [
-    const _Achievement(
-      title: 'Step starter',
-      subtitle: 'Keep walking',
-      value: '—',
-      description:
-      'Build a daily walking habit and keep moving toward your step goal.',
-      icon: Icons.directions_walk_rounded,
-      unlocked: false,
-    ),
-    const _Achievement(
-      title: 'Hydration glow',
-      subtitle: 'Goal in progress',
-      value: '—',
-      description:
-      'Stay consistent with your daily water intake to earn this badge.',
-      icon: Icons.water_drop_outlined,
-      unlocked: false,
-    ),
-    const _Achievement(
-      title: 'Move with me',
-      subtitle: '2 workouts',
-      value: '2',
-      description:
-      'You have completed 2 workout sessions. Keep up your movement routine!',
-      icon: Icons.fitness_center_rounded,
-      unlocked: true,
-    ),
-    const _Achievement(
-      title: 'Deep rest',
-      subtitle: 'Goal in progress',
-      value: '—',
-      description:
-      'Maintain a healthy sleep routine to unlock your rest achievement.',
-      icon: Icons.nightlight_round,
-      unlocked: false,
-    ),
-    const _Achievement(
-      title: 'Mindful meals',
-      subtitle: '3 meals',
-      value: '3',
-      description:
-      'You have logged 3 meals. Continue tracking your nutrition.',
-      icon: Icons.restaurant_outlined,
-      unlocked: true,
-    ),
-  ];
+  List<_Achievement> get achievements {
+    final repo = HealthRepository.instance;
+    final stepMet = repo.todaySteps >= repo.goals.dailySteps && repo.todaySteps > 0;
+    final waterMet =
+        repo.todayWaterMl >= repo.goals.dailyWaterMl && repo.todayWaterMl > 0;
+    final workoutCount = repo.workouts.length;
+    final sleepMet =
+        repo.todaySleepHours >= repo.goals.dailySleepHours &&
+        repo.todaySleepHours > 0;
+    final mealCount = repo.foodEntries.length;
+
+    return [
+      _Achievement(
+        title: 'Step starter',
+        subtitle: stepMet ? 'Goal reached' : 'Keep walking',
+        value: stepMet ? '✓' : '—',
+        description:
+            'Reach your daily step target (${repo.goals.dailySteps} steps) to unlock this badge.',
+        icon: Icons.directions_walk_rounded,
+        unlocked: stepMet,
+      ),
+      _Achievement(
+        title: 'Hydration glow',
+        subtitle: waterMet ? 'Goal reached' : 'Goal in progress',
+        value: waterMet ? '✓' : '—',
+        description:
+            'Reach your daily water target (${UnitConverter.formatWater(repo.goals.dailyWaterMl, imperial: AppPreferencesController.instance.isImperial)}) to earn this badge.',
+        icon: Icons.water_drop_outlined,
+        unlocked: waterMet,
+      ),
+      _Achievement(
+        title: 'Move with me',
+        subtitle: '$workoutCount workout${workoutCount == 1 ? '' : 's'}',
+        value: workoutCount > 0 ? '$workoutCount' : '—',
+        description: workoutCount > 0
+            ? 'You have completed $workoutCount workout session${workoutCount == 1 ? '' : 's'}. Keep up your movement routine!'
+            : 'Complete your first workout session to unlock this badge.',
+        icon: Icons.fitness_center_rounded,
+        unlocked: workoutCount > 0,
+      ),
+      _Achievement(
+        title: 'Deep rest',
+        subtitle: sleepMet ? 'Goal reached' : 'Goal in progress',
+        value: sleepMet ? '✓' : '—',
+        description:
+            'Meet your sleep goal (${repo.goals.dailySleepHours.toStringAsFixed(1)}h) to unlock your rest achievement.',
+        icon: Icons.nightlight_round,
+        unlocked: sleepMet,
+      ),
+      _Achievement(
+        title: 'Mindful meals',
+        subtitle: '$mealCount meal${mealCount == 1 ? '' : 's'}',
+        value: mealCount > 0 ? '$mealCount' : '—',
+        description: mealCount > 0
+            ? 'You have logged $mealCount meal${mealCount == 1 ? '' : 's'}. Continue tracking your nutrition.'
+            : 'Log your first meal to unlock this badge.',
+        icon: Icons.restaurant_outlined,
+        unlocked: mealCount > 0,
+      ),
+    ];
+  }
 
   void showBadgeDetails(_Achievement achievement) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(24),
@@ -99,7 +117,7 @@ class _StreaksAchievementsScreenState
                 const SizedBox(height: 17),
                 Text(
                   achievement.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: dark,
                     fontSize: 21,
                     fontWeight: FontWeight.w800,
@@ -120,7 +138,7 @@ class _StreaksAchievementsScreenState
                 Text(
                   achievement.description,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: grey,
                     fontSize: 13,
                     height: 1.6,
@@ -166,10 +184,10 @@ class _StreaksAchievementsScreenState
             width: 39,
             height: 39,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.chevron_left_rounded,
               color: dark,
               size: 23,
@@ -177,7 +195,7 @@ class _StreaksAchievementsScreenState
           ),
         ),
         const SizedBox(width: 11),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -203,34 +221,39 @@ class _StreaksAchievementsScreenState
             ],
           ),
         ),
-        Container(
-          width: 39,
-          height: 39,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              const Icon(
-                Icons.notifications_none_rounded,
-                color: dark,
-                size: 21,
-              ),
-              Positioned(
-                top: 8,
-                right: 9,
-                child: Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    color: orange,
-                    shape: BoxShape.circle,
-                  ),
+        InkWell(
+          onTap: () => AppActions.openNotifications?.call(),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: 39,
+            height: 39,
+            decoration: BoxDecoration(
+              color: AppColors.dynamicCard,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  Icons.notifications_none_rounded,
+                  color: dark,
+                  size: 21,
                 ),
-              ),
-            ],
+                if (HealthRepository.instance.unreadNotificationCount > 0)
+                  Positioned(
+                    top: 8,
+                    right: 9,
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: orange,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ],
@@ -245,7 +268,7 @@ class _StreaksAchievementsScreenState
         vertical: 22,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4EE),
+        color: AppColors.dynamicPeach(const Color(0xFFFFF4EE)),
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
           color: const Color(0xFFFFE9DF),
@@ -257,17 +280,17 @@ class _StreaksAchievementsScreenState
             width: 54,
             height: 54,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.7),
+              color: AppColors.dynamicCard.withValues(alpha: 0.7),
               borderRadius: BorderRadius.circular(17),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.auto_awesome_rounded,
               color: dark,
               size: 26,
             ),
           ),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             'PERSONAL BEST',
             style: TextStyle(
               color: grey,
@@ -277,8 +300,8 @@ class _StreaksAchievementsScreenState
             ),
           ),
           const SizedBox(height: 5),
-          const Text(
-            "You're on a 8 day streak.",
+          Text(
+            "You're on a ${HealthRepository.instance.currentStreakDays} day streak.",
             textAlign: TextAlign.center,
             style: TextStyle(
               color: dark,
@@ -287,7 +310,7 @@ class _StreaksAchievementsScreenState
             ),
           ),
           const SizedBox(height: 7),
-          const Text(
+          Text(
             'Consistency looks beautiful on you.',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -338,7 +361,7 @@ class _StreaksAchievementsScreenState
 
   Widget _achievementCard(_Achievement achievement) {
     return Material(
-      color: Colors.white,
+      color: AppColors.dynamicCard,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: () => showBadgeDetails(achievement),
@@ -352,7 +375,7 @@ class _StreaksAchievementsScreenState
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: const Color(0xFFEDF0F2),
+              color: AppColors.dynamicDivider(const Color(0xFFEDF0F2)),
             ),
           ),
           child: Column(
@@ -365,7 +388,7 @@ class _StreaksAchievementsScreenState
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: dark,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
@@ -375,7 +398,7 @@ class _StreaksAchievementsScreenState
               Text(
                 achievement.subtitle,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   color: grey,
                   fontSize: 10,
                 ),
@@ -411,39 +434,44 @@ class _StreaksAchievementsScreenState
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 25),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _header(),
-                  const SizedBox(height: 19),
-                  _streakCard(),
-                  const SizedBox(height: 22),
-                  const Text(
-                    'Earned badges',
-                    style: TextStyle(
-                      color: dark,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        return ColoredBox(
+          color: background,
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 25),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _header(),
+                      const SizedBox(height: 19),
+                      _streakCard(),
+                      const SizedBox(height: 22),
+                      Text(
+                        'Earned badges',
+                        style: TextStyle(
+                          color: dark,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 13),
+                      _achievementsGrid(),
+                    ],
                   ),
-                  const SizedBox(height: 13),
-                  _achievementsGrid(),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

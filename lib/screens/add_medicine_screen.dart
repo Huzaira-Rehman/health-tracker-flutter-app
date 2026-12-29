@@ -1,6 +1,10 @@
 
 import 'package:flutter/material.dart';
-import '../models/medicine_data.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../services/local_notification_service.dart';
+import '../utils/error_messages.dart';
+import '../utils/app_themes.dart';
 
 class AddMedicineScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -19,9 +23,9 @@ class AddMedicineScreen extends StatefulWidget {
 
 class _AddMedicineScreenState extends State<AddMedicineScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
-  static const Color background = Color(0xFFF6F7F9);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
   final _formKey = GlobalKey<FormState>();
 
@@ -80,20 +84,50 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
     return '${hour.toString().padLeft(2, '0')}:$minute $period';
   }
 
-  void _saveMedicine() {
-    if (!_formKey.currentState!.validate()) return;
+  bool _isSaving = false;
 
-    MedicineData.addMedicine(
-      name: nameController.text.trim(),
-      dosage: dosageController.text.trim(),
-      type: selectedType,
-      time: _formattedTime(),
-      instruction: instructionController.text.trim().isEmpty
-          ? 'No special instructions'
-          : instructionController.text.trim(),
-    );
+  Future<void> _saveMedicine() async {
+    if (_isSaving || !_formKey.currentState!.validate()) return;
 
-    widget.onMedicineSaved();
+    setState(() => _isSaving = true);
+
+    try {
+      final saved = await HealthRepository.instance.addMedicine(
+        name: nameController.text.trim(),
+        dosage: dosageController.text.trim(),
+        type: selectedType,
+        time: _formattedTime(),
+        instruction: instructionController.text.trim().isEmpty
+            ? 'No special instructions'
+            : instructionController.text.trim(),
+      );
+      if (AppPreferencesController.instance.medicineReminders) {
+        try {
+          await LocalNotificationService.instance.scheduleMedicineReminder(
+            docId: saved.id,
+            hour: selectedTime.hour,
+            minute: selectedTime.minute,
+            uid: HealthRepository.instance.uid,
+          );
+        } catch (_) {
+          // Non-fatal if notification permission was denied.
+        }
+      }
+      if (!mounted) return;
+      widget.onMedicineSaved();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
   }
 
   Widget _fieldLabel(String label) {
@@ -101,7 +135,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
       padding: const EdgeInsets.only(bottom: 9),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           color: dark,
           fontSize: 13,
           fontWeight: FontWeight.w800,
@@ -116,7 +150,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
       ) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(
+      hintStyle: TextStyle(
         color: muted,
         fontSize: 12,
       ),
@@ -126,7 +160,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
         size: 20,
       ),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AppColors.dynamicCard,
       contentPadding: const EdgeInsets.symmetric(
         horizontal: 15,
         vertical: 17,
@@ -173,10 +207,10 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                       width: 42,
                       height: 42,
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.dynamicCard,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.arrow_back_ios_new_rounded,
                         size: 18,
                         color: dark,
@@ -184,7 +218,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -213,7 +247,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.dynamicCard,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
@@ -309,7 +343,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
               const SizedBox(height: 19),
               _fieldLabel('Medicine type'),
               DropdownButtonFormField<String>(
-                value: selectedType,
+                initialValue: selectedType,
                 decoration: _inputDecoration(
                   'Select medicine type',
                   Icons.category_outlined,
@@ -359,10 +393,10 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                     vertical: 17,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.dynamicCard,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: const Color(0xFFE8EAEE),
+                      color: AppColors.dynamicDivider(const Color(0xFFE8EAEE)),
                     ),
                   ),
                   child: Row(
@@ -376,14 +410,14 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                       Expanded(
                         child: Text(
                           _formattedTime(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: dark,
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.keyboard_arrow_down_rounded,
                         color: muted,
                       ),
@@ -444,7 +478,7 @@ class _AddMedicineScreenState extends State<AddMedicineScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-              const Text(
+              Text(
                 'Only enter medicines and doses recommended by '
                     'your healthcare professional. This form does '
                     'not provide medical recommendations or reminders.',

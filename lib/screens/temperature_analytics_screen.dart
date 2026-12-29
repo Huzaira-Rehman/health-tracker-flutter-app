@@ -1,5 +1,13 @@
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../models/health_records.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../utils/date_utils.dart';
+import '../utils/health_calculations.dart';
+import '../utils/app_themes.dart';
 
 class TemperatureAnalyticsScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -19,30 +27,29 @@ class TemperatureAnalyticsScreen extends StatefulWidget {
 class _TemperatureAnalyticsScreenState
     extends State<TemperatureAnalyticsScreen> {
   static const orange = Color(0xFFFF663B);
-  static const dark = Color(0xFF263344);
-  static const muted = Color(0xFF7B8798);
-  static const background = Color(0xFFF6F7F9);
-  static const peach = Color(0xFFFFF2EC);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7B8798));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF2EC));
 
   String period = '7 days';
-  bool celsius = true;
+  bool celsius = !AppPreferencesController.instance.isImperial;
 
-  final weekly = [
-    36.6, 36.8, 36.7, 37.1, 36.8, 36.7, 36.8
-  ];
-
-  final monthly = [
-    36.5, 36.8, 36.7, 36.9, 37.0, 36.8, 36.6,
-    36.7, 36.9, 36.8, 36.6, 36.7, 36.8, 36.9
-  ];
-
-  List<double> get values =>
-      period == '7 days' ? weekly : monthly;
+  List<VitalRecord> _filteredReadings(List<VitalRecord> all) {
+    final days = period == '7 days' ? 7 : 30;
+    final cutoff = HealthDateUtils.startOfLocalDay(DateTime.now())
+        .subtract(Duration(days: days - 1));
+    final list = all
+        .where((r) => !r.recordedAt.toLocal().isBefore(cutoff))
+        .toList();
+    list.sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+    return list;
+  }
 
   String formatValue(double value) {
     final converted = celsius
         ? value
-        : value * 9 / 5 + 32;
+        : HealthCalculations.celsiusToFahrenheit(value);
 
     return '${converted.toStringAsFixed(1)}${celsius ? '°C' : '°F'}';
   }
@@ -55,7 +62,7 @@ class _TemperatureAnalyticsScreenState
           horizontal: 5,
         ),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.dynamicCard,
           borderRadius: BorderRadius.circular(15),
         ),
         child: Column(
@@ -64,7 +71,7 @@ class _TemperatureAnalyticsScreenState
             const SizedBox(height: 10),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
                 color: dark,
@@ -73,7 +80,7 @@ class _TemperatureAnalyticsScreenState
             const SizedBox(height: 6),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 color: muted,
               ),
@@ -86,270 +93,303 @@ class _TemperatureAnalyticsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final average =
-        values.reduce((a, b) => a + b) / values.length;
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        final filtered =
+            _filteredReadings(HealthRepository.instance.temperatureReadings);
+        final values = filtered.map((r) => r.value).toList();
+        final hasData = values.isNotEmpty;
+        final average =
+            hasData ? values.reduce((a, b) => a + b) / values.length : 0.0;
+        final minimum =
+            hasData ? values.reduce((a, b) => a < b ? a : b) : 0.0;
+        final maximum =
+            hasData ? values.reduce((a, b) => a > b ? a : b) : 0.0;
 
-    final minimum = values.reduce((a, b) => a < b ? a : b);
-    final maximum = values.reduce((a, b) => a > b ? a : b);
-
-    return ColoredBox(
-      color: background,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+        return ColoredBox(
+          color: background,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IconButton(
-                  onPressed: widget.onBack,
-                  icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                ),
-                const Expanded(
-                  child: Text(
-                    'Temperature Analytics',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: dark,
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: widget.onBack,
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded),
                     ),
-                  ),
-                ),
-                const Icon(
-                  Icons.thermostat_rounded,
-                  color: orange,
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: peach,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.thermostat_rounded,
-                    color: orange,
-                    size: 38,
-                  ),
-                  const SizedBox(height: 13),
-                  const Text(
-                    'AVERAGE TEMPERATURE',
-                    style: TextStyle(
-                      color: orange,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    formatValue(average),
-                    style: const TextStyle(
-                      fontSize: 40,
-                      fontWeight: FontWeight.w900,
-                      color: dark,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Illustrative temperature data',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: muted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                statistic(
-                  'Average',
-                  formatValue(average),
-                  Icons.analytics_outlined,
-                ),
-                const SizedBox(width: 9),
-                statistic(
-                  'Minimum',
-                  formatValue(minimum),
-                  Icons.south_rounded,
-                ),
-                const SizedBox(width: 9),
-                statistic(
-                  'Maximum',
-                  formatValue(maximum),
-                  Icons.north_rounded,
-                ),
-              ],
-            ),
-            const SizedBox(height: 25),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Temperature trend',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: dark,
-                    ),
-                  ),
-                ),
-                DropdownButton<String>(
-                  value: period,
-                  underline: const SizedBox(),
-                  items: ['7 days', '30 days'].map((item) {
-                    return DropdownMenuItem(
-                      value: item,
+                    Expanded(
                       child: Text(
-                        item,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: orange,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => period = value);
-                    }
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: 180,
-                    child: CustomPaint(
-                      size: const Size(double.infinity, 180),
-                      painter: TemperatureChartPainter(values),
-                    ),
-                  ),
-                  const SizedBox(height: 13),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: (period == '7 days'
-                        ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-                        : ['Week 1', 'Week 2', 'Week 3', 'Week 4'])
-                        .map(
-                          (day) => Text(
-                        day,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          color: muted,
-                        ),
-                      ),
-                    )
-                        .toList(),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Display unit',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: dark,
-                    ),
-                  ),
-                ),
-                ChoiceChip(
-                  label: const Text('°C'),
-                  selected: celsius,
-                  onSelected: (_) => setState(() => celsius = true),
-                  selectedColor: peach,
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('°F'),
-                  selected: !celsius,
-                  onSelected: (_) => setState(() => celsius = false),
-                  selectedColor: peach,
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            const Text(
-              'Recent trend values',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: dark,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(17),
-              ),
-              child: Column(
-                children: values.reversed.take(5).toList().asMap().entries.map(
-                      (entry) {
-                    return ListTile(
-                      leading: const Icon(
-                        Icons.thermostat,
-                        color: orange,
-                      ),
-                      title: Text('Reading ${entry.key + 1}'),
-                      trailing: Text(
-                        formatValue(entry.value),
-                        style: const TextStyle(
+                        'Temperature Analytics',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
                           color: dark,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.thermostat_rounded,
+                      color: orange,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: peach,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.thermostat_rounded,
+                        color: orange,
+                        size: 38,
+                      ),
+                      const SizedBox(height: 13),
+                      const Text(
+                        'AVERAGE TEMPERATURE',
+                        style: TextStyle(
+                          color: orange,
+                          fontSize: 11,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                    );
-                  },
-                ).toList(),
-              ),
-            ),
-            const SizedBox(height: 22),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: widget.onOpenTracker,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Open Temperature Tracker'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: orange,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.all(16),
+                      const SizedBox(height: 12),
+                      Text(
+                        hasData ? formatValue(average) : '--',
+                        style: TextStyle(
+                          fontSize: 40,
+                          fontWeight: FontWeight.w900,
+                          color: dark,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        hasData
+                            ? 'From ${values.length} saved reading${values.length == 1 ? '' : 's'}'
+                            : 'No temperature readings logged in this period',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: muted,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    statistic(
+                      'Average',
+                      hasData ? formatValue(average) : '--',
+                      Icons.analytics_outlined,
+                    ),
+                    const SizedBox(width: 9),
+                    statistic(
+                      'Minimum',
+                      hasData ? formatValue(minimum) : '--',
+                      Icons.south_rounded,
+                    ),
+                    const SizedBox(width: 9),
+                    statistic(
+                      'Maximum',
+                      hasData ? formatValue(maximum) : '--',
+                      Icons.north_rounded,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 25),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Temperature trend',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: dark,
+                        ),
+                      ),
+                    ),
+                    DropdownButton<String>(
+                      value: period,
+                      underline: const SizedBox(),
+                      items: ['7 days', '30 days'].map((item) {
+                        return DropdownMenuItem(
+                          value: item,
+                          child: Text(
+                            item,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: orange,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => period = value);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: AppColors.dynamicCard,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 180,
+                        child: hasData
+                            ? CustomPaint(
+                                size: const Size(double.infinity, 180),
+                                painter: TemperatureChartPainter(values),
+                              )
+                            : Center(
+                                child: Text(
+                                  'Log temperature readings to see your trend',
+                                  style: TextStyle(color: muted, fontSize: 12),
+                                ),
+                              ),
+                      ),
+                      const SizedBox(height: 13),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: (period == '7 days'
+                                ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+                                : ['Week 1', 'Week 2', 'Week 3', 'Week 4'])
+                            .map(
+                              (day) => Text(
+                                day,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: muted,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Display unit',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: dark,
+                        ),
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('°C'),
+                      selected: celsius,
+                      onSelected: (_) => setState(() => celsius = true),
+                      selectedColor: peach,
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      label: const Text('°F'),
+                      selected: !celsius,
+                      onSelected: (_) => setState(() => celsius = false),
+                      selectedColor: peach,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  'Recent trend values',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: dark,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.dynamicCard,
+                    borderRadius: BorderRadius.circular(17),
+                  ),
+                  child: hasData
+                      ? Column(
+                          children: filtered.reversed.take(5).map((record) {
+                            return ListTile(
+                              leading: const Icon(
+                                Icons.thermostat,
+                                color: orange,
+                              ),
+                              title: Text(
+                                HealthDateUtils.formatShortDate(record.recordedAt),
+                              ),
+                              subtitle: Text(
+                                HealthDateUtils.formatRelativeTime(record.recordedAt),
+                                style: TextStyle(fontSize: 11, color: muted),
+                              ),
+                              trailing: Text(
+                                formatValue(record.value),
+                                style: TextStyle(
+                                  color: dark,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        )
+                      : Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(
+                            child: Text(
+                              'No saved temperature readings yet.',
+                              style: TextStyle(color: muted, fontSize: 12),
+                            ),
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: widget.onOpenTracker,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Open Temperature Tracker'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: orange,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.all(16),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Values shown are from your manually saved readings and are for personal recordkeeping only.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: muted,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            const Text(
-              'Charts use sample values and are not yet connected to manually saved readings.',
-              style: TextStyle(
-                fontSize: 11,
-                color: muted,
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -377,6 +417,12 @@ class TemperatureChartPainter extends CustomPainter {
 
     if (values.isEmpty) return;
 
+    final rawMin = values.reduce((a, b) => a < b ? a : b);
+    final rawMax = values.reduce((a, b) => a > b ? a : b);
+    final minVal = (rawMin - 0.5).clamp(30.0, 42.0);
+    final maxVal = (rawMax + 0.5).clamp(minVal + 1.0, 45.0);
+    final range = (maxVal - minVal).clamp(0.5, 20.0);
+
     final path = Path();
 
     for (int i = 0; i < values.length; i++) {
@@ -385,7 +431,7 @@ class TemperatureChartPainter extends CustomPainter {
           : size.width * i / (values.length - 1);
 
       final normalized =
-      ((values[i] - 35.5) / 2.5).clamp(0.0, 1.0);
+      ((values[i] - minVal) / range).clamp(0.0, 1.0);
 
       final y = size.height -
           normalized * (size.height - 24) -
@@ -417,6 +463,6 @@ class TemperatureChartPainter extends CustomPainter {
   bool shouldRepaint(
       covariant TemperatureChartPainter oldDelegate,
       ) {
-    return oldDelegate.values != values;
+    return !listEquals(oldDelegate.values, values);
   }
 }

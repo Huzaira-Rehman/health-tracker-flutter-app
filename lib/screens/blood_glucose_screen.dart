@@ -1,6 +1,9 @@
 
 import 'package:flutter/material.dart';
 import '../models/glucose_data.dart';
+import '../repositories/health_repository.dart';
+import '../utils/error_messages.dart';
+import '../utils/app_themes.dart';
 
 class BloodGlucoseScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -19,9 +22,9 @@ class BloodGlucoseScreen extends StatefulWidget {
 
 class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
-  static const Color background = Color(0xFFF6F7F9);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
   Future<void> _addReading() async {
     final result = await showDialog<Map<String, dynamic>>(
@@ -31,17 +34,27 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
 
     if (!mounted || result == null) return;
 
-    GlucoseData.addReading(
-      result['value'] as int,
-      result['type'] as String,
-    );
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Glucose reading added successfully'),
-        backgroundColor: orange,
-      ),
-    );
+    try {
+      await HealthRepository.instance.addGlucose(
+        value: result['value'] as int,
+        type: result['type'] as String,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Glucose reading saved successfully'),
+          backgroundColor: orange,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
   }
 
   Widget _metric(
@@ -54,7 +67,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.dynamicCard,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -64,7 +77,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
             const SizedBox(height: 12),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 color: dark,
                 fontSize: 21,
                 fontWeight: FontWeight.w800,
@@ -73,7 +86,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
             const SizedBox(height: 5),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 color: muted,
                 fontSize: 11,
               ),
@@ -126,10 +139,10 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.dynamicCard,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.arrow_back_ios_new_rounded,
                           size: 18,
                           color: dark,
@@ -137,7 +150,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -169,7 +182,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.dynamicCard,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Icon(
@@ -200,7 +213,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                         ),
                       ),
                       const SizedBox(height: 15),
-                      const Text(
+                      Text(
                         'LATEST GLUCOSE READING',
                         style: TextStyle(
                           color: muted,
@@ -214,13 +227,13 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                         latest == null
                             ? '--'
                             : '${latest.value}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: dark,
                           fontSize: 52,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const Text(
+                      Text(
                         'mg/dL',
                         style: TextStyle(
                           color: muted,
@@ -234,7 +247,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.dynamicCard,
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
@@ -278,7 +291,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Glucose trend',
                       style: TextStyle(
                         color: dark,
@@ -303,7 +316,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                   height: 190,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.dynamicCard,
                     borderRadius: BorderRadius.circular(19),
                   ),
                   child: values.isEmpty
@@ -320,7 +333,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                   ),
                 ),
                 const SizedBox(height: 23),
-                const Text(
+                Text(
                   'Recent readings',
                   style: TextStyle(
                     color: dark,
@@ -331,7 +344,7 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                 const SizedBox(height: 12),
                 Container(
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.dynamicCard,
                     borderRadius: BorderRadius.circular(17),
                   ),
                   child: sorted.isEmpty
@@ -343,26 +356,48 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                     children: [
                       for (final reading
                       in sorted.reversed.take(3))
-                        ListTile(
-                          leading: const CircleAvatar(
-                            backgroundColor:
-                            Color(0xFFFFF1EA),
+                        Dismissible(
+                          key: ValueKey(reading.id.isNotEmpty
+                              ? reading.id
+                              : '${reading.date.millisecondsSinceEpoch}-${reading.value}'),
+                          direction: reading.id.isNotEmpty
+                              ? DismissDirection.endToStart
+                              : DismissDirection.none,
+                          background: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 16),
+                            color: Colors.red.shade50,
                             child: Icon(
-                              Icons.bloodtype_outlined,
-                              color: orange,
+                              Icons.delete_outline_rounded,
+                              color: Colors.red.shade700,
                             ),
                           ),
-                          title: Text(
-                            '${reading.value} mg/dL',
-                            style: const TextStyle(
-                              color: dark,
-                              fontWeight: FontWeight.w800,
+                          onDismissed: (_) {
+                            if (reading.id.isNotEmpty) {
+                              HealthRepository.instance.deleteVital(reading.id);
+                            }
+                          },
+                          child: ListTile(
+                            leading: const CircleAvatar(
+                              backgroundColor:
+                              Color(0xFFFFF1EA),
+                              child: Icon(
+                                Icons.bloodtype_outlined,
+                                color: orange,
+                              ),
                             ),
-                          ),
-                          subtitle: Text(
-                            reading.type,
-                            style: const TextStyle(
-                              color: muted,
+                            title: Text(
+                              '${reading.value} mg/dL',
+                              style: TextStyle(
+                                color: dark,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            subtitle: Text(
+                              reading.type,
+                              style: TextStyle(
+                                color: muted,
+                              ),
                             ),
                           ),
                         ),
@@ -411,8 +446,8 @@ class _BloodGlucoseScreenState extends State<BloodGlucoseScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Sample data is used for demonstration. '
+                Text(
+                  'Values shown are your saved readings. '
                       'This screen does not measure blood glucose '
                       'or provide a medical diagnosis.',
                   style: TextStyle(
@@ -469,7 +504,7 @@ class _GlucoseEntryDialogState extends State<_GlucoseEntryDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       title: const Text('Add glucose reading'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -485,7 +520,7 @@ class _GlucoseEntryDialogState extends State<_GlucoseEntryDialog> {
           ),
           const SizedBox(height: 14),
           DropdownButtonFormField<String>(
-            value: selectedType,
+            initialValue: selectedType,
             decoration: const InputDecoration(
               labelText: 'Measurement type',
               border: OutlineInputBorder(),

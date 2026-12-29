@@ -1,5 +1,10 @@
 
 import 'package:flutter/material.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../utils/unit_converter.dart';
+import '../utils/date_utils.dart';
+import '../utils/app_themes.dart';
 
 class HealthCalendarScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -26,10 +31,10 @@ class HealthCalendarScreen extends StatefulWidget {
 
 class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color grey = Color(0xFF84909D);
-  static const Color background = Color(0xFFF7F8FA);
-  static const Color peach = Color(0xFFFFF1EB);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get grey => AppColors.dynamicMuted(const Color(0xFF84909D));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF7F8FA));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF1EB));
 
   late DateTime selectedDate;
   late DateTime displayedMonth;
@@ -81,9 +86,10 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
     return normalize(date).isAfter(normalize(DateTime.now()));
   }
 
-  bool hasDemoActivity(DateTime date) {
+  bool hasRealActivity(DateTime date) {
     if (isFuture(date)) return false;
-    return date.day % 3 != 0;
+    final key = HealthDateUtils.dateKey(date);
+    return HealthRepository.instance.activeDateKeys.contains(key);
   }
 
   void changeMonth(int amount) {
@@ -130,10 +136,10 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
             width: 39,
             height: 39,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.chevron_left_rounded,
               color: dark,
               size: 23,
@@ -141,7 +147,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
           ),
         ),
         const SizedBox(width: 11),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -170,7 +176,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
           width: 39,
           height: 39,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.dynamicCard,
             borderRadius: BorderRadius.circular(12),
           ),
           child: const Icon(
@@ -202,10 +208,10 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 17, 14, 18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(19),
         border: Border.all(
-          color: const Color(0xFFEEF0F2),
+          color: AppColors.dynamicDivider(const Color(0xFFEEF0F2)),
         ),
       ),
       child: Column(
@@ -214,7 +220,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
             children: [
               IconButton(
                 onPressed: () => changeMonth(-1),
-                icon: const Icon(
+                icon: Icon(
                   Icons.chevron_left_rounded,
                   color: dark,
                 ),
@@ -223,7 +229,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
                 child: Text(
                   '${monthNames[displayedMonth.month - 1]} ${displayedMonth.year}',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: dark,
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
@@ -232,7 +238,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
               ),
               IconButton(
                 onPressed: () => changeMonth(1),
-                icon: const Icon(
+                icon: Icon(
                   Icons.chevron_right_rounded,
                   color: dark,
                 ),
@@ -246,7 +252,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
                 child: Center(
                   child: Text(
                     day,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: grey,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -283,7 +289,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
 
               final selected = isSameDay(date, selectedDate);
               final today = isSameDay(date, DateTime.now());
-              final activity = hasDemoActivity(date);
+              final activity = hasRealActivity(date);
 
               return InkWell(
                 onTap: () => selectDate(date),
@@ -346,8 +352,8 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
                 ),
               ),
               const SizedBox(width: 7),
-              const Text(
-                'Activity recorded (demo)',
+              Text(
+                'Activity recorded',
                 style: TextStyle(
                   color: grey,
                   fontSize: 10,
@@ -363,7 +369,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
                 ),
               ),
               const SizedBox(width: 7),
-              const Text(
+              Text(
                 'Today',
                 style: TextStyle(
                   color: grey,
@@ -396,7 +402,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
             width: 43,
             height: 43,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(13),
             ),
             child: const Icon(
@@ -414,7 +420,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
                   isSelectedToday
                       ? "Today's health summary"
                       : 'Daily health summary',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: dark,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -423,7 +429,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
                 const SizedBox(height: 5),
                 Text(
                   formattedDate(selectedDate),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: grey,
                     fontSize: 11,
                   ),
@@ -446,7 +452,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(15),
         child: InkWell(
           onTap: onTap,
@@ -456,7 +462,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(15),
               border: Border.all(
-                color: const Color(0xFFEEF0F2),
+                color: AppColors.dynamicDivider(const Color(0xFFEEF0F2)),
               ),
             ),
             child: Row(
@@ -481,7 +487,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: dark,
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
@@ -490,7 +496,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
                       const SizedBox(height: 5),
                       Text(
                         subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: grey,
                           fontSize: 11,
                         ),
@@ -510,7 +516,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   color: grey,
                   size: 20,
@@ -531,48 +537,70 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
       );
     }
 
-    if (!hasDemoActivity(selectedDate)) {
+    if (!hasRealActivity(selectedDate)) {
       return emptyState(
         'No activities recorded',
-        'No sample activities are available for this date.',
+        'No health records were saved for this date.',
       );
     }
+
+    final repo = HealthRepository.instance;
+    final key = HealthDateUtils.dateKey(selectedDate);
+    final steps = repo.stepsForDate(key);
+    final stepGoal = repo.goals.dailySteps > 0 ? repo.goals.dailySteps : 10000;
+    final waterMl = repo.waterMlForDate(key);
+    final waterGoalMl =
+        repo.goals.dailyWaterMl > 0 ? repo.goals.dailyWaterMl : 2500;
+    final sleep = repo.sleepForDate(key);
+    final sleepHours = sleep?.durationHours ?? 0.0;
+    final sleepGoal =
+        repo.goals.dailySleepHours > 0 ? repo.goals.dailySleepHours : 8.0;
+    final workouts = repo.workouts.where((w) => w.dateKey == key).toList();
+    final calories = repo.caloriesConsumedForDate(key);
+    final calorieGoal =
+        repo.goals.dailyCalories > 0 ? repo.goals.dailyCalories : 2000;
 
     return Column(
       children: [
         activityTile(
           title: 'Steps',
-          subtitle: '7,842 / 10,000 steps',
+          subtitle:
+              '${HealthDateUtils.formatCommaNumber(steps)} / ${HealthDateUtils.formatCommaNumber(stepGoal)} steps',
           icon: Icons.directions_walk_rounded,
-          progress: 0.78,
+          progress: (steps / stepGoal).clamp(0.0, 1.0),
           onTap: widget.onOpenSteps,
         ),
         activityTile(
           title: 'Water intake',
-          subtitle: '1.8 / 2.5 L',
+          subtitle:
+              '${UnitConverter.formatWater(waterMl, imperial: AppPreferencesController.instance.isImperial)} / ${UnitConverter.formatWater(waterGoalMl, imperial: AppPreferencesController.instance.isImperial)}',
           icon: Icons.water_drop_outlined,
-          progress: 0.72,
+          progress: (waterMl / waterGoalMl).clamp(0.0, 1.0),
           onTap: widget.onOpenWater,
         ),
         activityTile(
           title: 'Sleep',
-          subtitle: '7h 32m / 8h',
+          subtitle:
+              '${sleepHours > 0 ? HealthDateUtils.formatDurationHours(sleepHours) : '0h 00m'} / ${sleepGoal.toStringAsFixed(0)}h',
           icon: Icons.nightlight_round,
-          progress: 0.94,
+          progress: (sleepHours / sleepGoal).clamp(0.0, 1.0),
           onTap: widget.onOpenSleep,
         ),
         activityTile(
           title: 'Workout',
-          subtitle: 'Morning movement',
+          subtitle: workouts.isEmpty
+              ? 'No workout logged'
+              : workouts.first.title,
           icon: Icons.fitness_center_rounded,
-          progress: 0.65,
+          progress: workouts.isEmpty ? 0.0 : 1.0,
           onTap: widget.onOpenWorkouts,
         ),
         activityTile(
           title: 'Nutrition',
-          subtitle: '1,650 / 2,000 kcal',
+          subtitle:
+              '${HealthDateUtils.formatCommaNumber(calories)} / ${HealthDateUtils.formatCommaNumber(calorieGoal)} kcal',
           icon: Icons.restaurant_outlined,
-          progress: 0.82,
+          progress: (calories / calorieGoal).clamp(0.0, 1.0),
           onTap: widget.onOpenNutrition,
         ),
       ],
@@ -587,7 +615,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
         horizontal: 20,
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -600,7 +628,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
           const SizedBox(height: 12),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: dark,
               fontSize: 14,
               fontWeight: FontWeight.w800,
@@ -610,7 +638,7 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               color: grey,
               fontSize: 11,
             ),
@@ -622,41 +650,46 @@ class _HealthCalendarScreenState extends State<HealthCalendarScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 25),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  header(),
-                  const SizedBox(height: 20),
-                  calendarCard(),
-                  const SizedBox(height: 18),
-                  summaryCard(),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Daily activities',
-                    style: TextStyle(
-                      color: dark,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        return ColoredBox(
+          color: background,
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 25),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      header(),
+                      const SizedBox(height: 20),
+                      calendarCard(),
+                      const SizedBox(height: 18),
+                      summaryCard(),
+                      const SizedBox(height: 20),
+                      Text(
+                        'Daily activities',
+                        style: TextStyle(
+                          color: dark,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      dailyActivities(),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  dailyActivities(),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

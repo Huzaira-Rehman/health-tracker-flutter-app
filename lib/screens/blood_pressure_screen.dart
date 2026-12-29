@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-import '../services/auth_service.dart';
-import '../services/firestore_service.dart';
+import '../utils/app_actions.dart';
+import '../repositories/health_repository.dart';
+import '../utils/date_utils.dart';
+import '../utils/error_messages.dart';
+import '../utils/app_themes.dart';
 
 class BloodPressureScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -17,30 +20,37 @@ class BloodPressureScreen extends StatefulWidget {
 
 class _BloodPressureScreenState extends State<BloodPressureScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
-  static const Color background = Color(0xFFF6F7F9);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
-  final List<_BloodPressureReading> readings = [
-    _BloodPressureReading(121, 79, 'Monday'),
-    _BloodPressureReading(119, 77, 'Tuesday'),
-    _BloodPressureReading(122, 80, 'Wednesday'),
-    _BloodPressureReading(117, 76, 'Thursday'),
-    _BloodPressureReading(120, 78, 'Friday'),
-    _BloodPressureReading(116, 75, 'Saturday'),
-    _BloodPressureReading(118, 76, 'Sunday'),
-  ];
+  List<_BloodPressureReading> get readings => HealthRepository
+      .instance
+      .bloodPressureReadings
+      .take(7)
+      .toList()
+      .reversed
+      .map(
+        (r) => _BloodPressureReading(
+          r.value.round(),
+          (r.secondaryValue ?? 0).round(),
+          HealthDateUtils.formatRelativeTime(r.recordedAt),
+        ),
+      )
+      .toList();
 
-  _BloodPressureReading get latest => readings.last;
+  _BloodPressureReading? get latest => readings.isNotEmpty ? readings.last : null;
 
-  int get averageSystolic =>
-      (readings.map((e) => e.systolic).reduce((a, b) => a + b) /
-          readings.length)
+  int get averageSystolic => readings.isEmpty
+      ? 0
+      : (readings.map((e) => e.systolic).reduce((a, b) => a + b) /
+              readings.length)
           .round();
 
-  int get averageDiastolic =>
-      (readings.map((e) => e.diastolic).reduce((a, b) => a + b) /
-          readings.length)
+  int get averageDiastolic => readings.isEmpty
+      ? 0
+      : (readings.map((e) => e.diastolic).reduce((a, b) => a + b) /
+              readings.length)
           .round();
 
   Future<void> _addReading() async {
@@ -51,27 +61,28 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
 
     if (!mounted || result == null) return;
 
-    setState(() {
-      readings.removeAt(0);
-      readings.add(result);
-    });
-
-    if (AuthService.instance.isSignedIn) {
-      FirestoreService.instance
-          .addBloodPressure(
-            systolic: result.systolic,
-            diastolic: result.diastolic,
-          )
-          .catchError((_) {});
+    try {
+      await HealthRepository.instance.addBloodPressure(
+        systolic: result.systolic,
+        diastolic: result.diastolic,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Blood pressure reading saved'),
+          backgroundColor: orange,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
     }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Blood pressure saved to Firebase!'),
-        backgroundColor: orange,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
   }
 
   Widget _header() {
@@ -84,10 +95,10 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.arrow_back_ios_new_rounded,
               color: dark,
               size: 18,
@@ -95,7 +106,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
           ),
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -120,16 +131,20 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
             ],
           ),
         ),
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Icon(
-            Icons.notifications_none_rounded,
-            color: dark,
+        InkWell(
+          onTap: () => AppActions.openNotifications?.call(),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.dynamicCard,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.notifications_none_rounded,
+              color: dark,
+            ),
           ),
         ),
       ],
@@ -149,8 +164,8 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
           Container(
             width: 62,
             height: 62,
-            decoration: const BoxDecoration(
-              color: Colors.white,
+            decoration: BoxDecoration(
+              color: AppColors.dynamicCard,
               shape: BoxShape.circle,
             ),
             child: const Icon(
@@ -160,7 +175,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
             ),
           ),
           const SizedBox(height: 15),
-          const Text(
+          Text(
             'LATEST BLOOD PRESSURE',
             style: TextStyle(
               color: muted,
@@ -172,15 +187,17 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
           const SizedBox(height: 8),
           FittedBox(
             child: Text(
-              '${latest.systolic}/${latest.diastolic}',
-              style: const TextStyle(
+              latest == null
+                  ? '--/--'
+                  : '${latest!.systolic}/${latest!.diastolic}',
+              style: TextStyle(
                 color: dark,
                 fontSize: 46,
                 fontWeight: FontWeight.w800,
               ),
             ),
           ),
-          const Text(
+          Text(
             'mmHg',
             style: TextStyle(
               color: muted,
@@ -195,7 +212,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
               vertical: 8,
             ),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(20),
             ),
             child: const Text(
@@ -223,7 +240,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.dynamicCard,
           borderRadius: BorderRadius.circular(17),
         ),
         child: Column(
@@ -233,7 +250,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
             const SizedBox(height: 12),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 color: muted,
                 fontSize: 11,
               ),
@@ -241,7 +258,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
             const SizedBox(height: 7),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 color: dark,
                 fontSize: 24,
                 fontWeight: FontWeight.w800,
@@ -249,7 +266,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
             ),
             Text(
               unit,
-              style: const TextStyle(
+              style: TextStyle(
                 color: muted,
                 fontSize: 10,
               ),
@@ -265,7 +282,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
       height: 220,
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 13),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(19),
       ),
       child: Column(
@@ -279,7 +296,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Mon', style: TextStyle(fontSize: 10, color: muted)),
@@ -321,7 +338,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
               children: [
                 Text(
                   '${reading.systolic}/${reading.diastolic} mmHg',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: dark,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -330,7 +347,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
                 const SizedBox(height: 4),
                 Text(
                   isLatest ? 'Latest reading' : reading.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: muted,
                     fontSize: 11,
                   ),
@@ -338,7 +355,7 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
               ],
             ),
           ),
-          const Icon(
+          Icon(
             Icons.chevron_right_rounded,
             color: muted,
           ),
@@ -349,187 +366,200 @@ class _BloodPressureScreenState extends State<BloodPressureScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _header(),
-            const SizedBox(height: 23),
-            _latestCard(),
-            const SizedBox(height: 15),
-            Row(
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        final currentReadings = readings;
+        final recent = currentReadings.reversed.take(3).toList();
+        return ColoredBox(
+          color: background,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _measurementCard(
-                  'Systolic',
-                  '${latest.systolic}',
-                  'mmHg',
-                  Icons.arrow_upward_rounded,
-                  orange,
+                _header(),
+                const SizedBox(height: 23),
+                _latestCard(),
+                const SizedBox(height: 15),
+                Row(
+                  children: [
+                    _measurementCard(
+                      'Systolic',
+                      latest == null ? '--' : '${latest!.systolic}',
+                      'mmHg',
+                      Icons.arrow_upward_rounded,
+                      orange,
+                    ),
+                    const SizedBox(width: 12),
+                    _measurementCard(
+                      'Diastolic',
+                      latest == null ? '--' : '${latest!.diastolic}',
+                      'mmHg',
+                      Icons.arrow_downward_rounded,
+                      const Color(0xFF8D79D2),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                _measurementCard(
-                  'Diastolic',
-                  '${latest.diastolic}',
-                  'mmHg',
-                  Icons.arrow_downward_rounded,
-                  const Color(0xFF8D79D2),
+                const SizedBox(height: 23),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Blood pressure trend',
+                      style: TextStyle(
+                        color: dark,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      '${currentReadings.length} readings',
+                      style: const TextStyle(
+                        color: orange,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 23),
-            const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
+                const SizedBox(height: 13),
+                _chartCard(),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(width: 9, height: 9, color: orange),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Systolic',
+                      style: TextStyle(fontSize: 11, color: muted),
+                    ),
+                    const SizedBox(width: 18),
+                    Container(
+                      width: 9,
+                      height: 9,
+                      color: const Color(0xFF8D79D2),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Diastolic',
+                      style: TextStyle(fontSize: 11, color: muted),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(17),
+                  decoration: BoxDecoration(
+                    color: AppColors.dynamicCard,
+                    borderRadius: BorderRadius.circular(17),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Average readings',
+                        style: TextStyle(
+                          color: dark,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        currentReadings.isEmpty
+                            ? '-- / -- mmHg'
+                            : '$averageSystolic / $averageDiastolic mmHg',
+                        style: const TextStyle(
+                          color: orange,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        'Calculated from your saved readings',
+                        style: TextStyle(color: muted, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 23),
                 Text(
-                  'Blood pressure trend',
+                  'Recent readings',
                   style: TextStyle(
                     color: dark,
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                Text(
-                  '7 readings',
-                  style: TextStyle(
-                    color: orange,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 13),
-            _chartCard(),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(width: 9, height: 9, color: orange),
-                const SizedBox(width: 6),
-                const Text(
-                  'Systolic',
-                  style: TextStyle(fontSize: 11, color: muted),
-                ),
-                const SizedBox(width: 18),
+                const SizedBox(height: 12),
                 Container(
-                  width: 9,
-                  height: 9,
-                  color: const Color(0xFF8D79D2),
+                  decoration: BoxDecoration(
+                    color: AppColors.dynamicCard,
+                    borderRadius: BorderRadius.circular(17),
+                  ),
+                  child: recent.isEmpty
+                      ? Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Center(
+                            child: Text(
+                              'No blood pressure readings logged yet.',
+                              style: TextStyle(color: muted, fontSize: 12),
+                            ),
+                          ),
+                        )
+                      : Column(
+                          children: [
+                            for (int i = 0; i < recent.length; i++) ...[
+                              _readingTile(recent[i], i == 0),
+                              if (i < recent.length - 1)
+                                const Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                ),
+                            ],
+                          ],
+                        ),
                 ),
-                const SizedBox(width: 6),
-                const Text(
-                  'Diastolic',
-                  style: TextStyle(fontSize: 11, color: muted),
+                const SizedBox(height: 19),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: _addReading,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text(
+                      'Add blood pressure reading',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: orange,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 15),
+                Text(
+                  'Enter readings from a blood pressure monitor. '
+                      'This screen does not measure blood pressure or provide a diagnosis.',
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 11,
+                    height: 1.5,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(17),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(17),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Average readings',
-                    style: TextStyle(
-                      color: dark,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '$averageSystolic / $averageDiastolic mmHg',
-                    style: const TextStyle(
-                      color: orange,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  const Text(
-                    'Calculated from the displayed readings',
-                    style: TextStyle(color: muted, fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 23),
-            const Text(
-              'Recent readings',
-              style: TextStyle(
-                color: dark,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(17),
-              ),
-              child: Column(
-                children: [
-                  for (int i = readings.length - 1;
-                  i >= readings.length - 3;
-                  i--) ...[
-                    _readingTile(
-                      readings[i],
-                      i == readings.length - 1,
-                    ),
-                    if (i > readings.length - 3)
-                      const Divider(
-                        height: 1,
-                        indent: 16,
-                        endIndent: 16,
-                      ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 19),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: _addReading,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text(
-                  'Add blood pressure reading',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: orange,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 15),
-            const Text(
-              'Sample measurements are used for this UI. '
-                  'Enter readings from a blood pressure monitor. '
-                  'This screen does not measure blood pressure or provide a diagnosis.',
-              style: TextStyle(
-                color: muted,
-                fontSize: 11,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -596,7 +626,7 @@ class _BloodPressureDialogState extends State<_BloodPressureDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       title: const Text('Add blood pressure'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -672,11 +702,22 @@ class _BloodPressureChartPainter extends CustomPainter {
       );
     }
 
+    final allValues = [
+      ...readings.map((e) => e.systolic),
+      ...readings.map((e) => e.diastolic),
+    ];
+    final rawMin = allValues.reduce((a, b) => a < b ? a : b).toDouble();
+    final rawMax = allValues.reduce((a, b) => a > b ? a : b).toDouble();
+    final minValue = (rawMin - 10).clamp(30.0, 200.0);
+    final maxValue = (rawMax + 10).clamp(minValue + 20, 260.0);
+
     _drawLine(
       canvas,
       size,
       readings.map((e) => e.systolic).toList(),
       const Color(0xFFFF663B),
+      minValue: minValue,
+      maxValue: maxValue,
     );
 
     _drawLine(
@@ -684,6 +725,8 @@ class _BloodPressureChartPainter extends CustomPainter {
       size,
       readings.map((e) => e.diastolic).toList(),
       const Color(0xFF8D79D2),
+      minValue: minValue,
+      maxValue: maxValue,
     );
   }
 
@@ -691,10 +734,11 @@ class _BloodPressureChartPainter extends CustomPainter {
       Canvas canvas,
       Size size,
       List<int> values,
-      Color color,
-      ) {
-    const minValue = 50.0;
-    const maxValue = 150.0;
+      Color color, {
+      required double minValue,
+      required double maxValue,
+      }) {
+    final range = (maxValue - minValue).clamp(1.0, 300.0);
 
     final points = <Offset>[];
 
@@ -702,7 +746,7 @@ class _BloodPressureChartPainter extends CustomPainter {
       final x = 8 + i * (size.width - 16) / (values.length - 1);
 
       final normalized =
-      ((values[i] - minValue) / (maxValue - minValue))
+      ((values[i] - minValue) / range)
           .clamp(0.0, 1.0);
 
       final y = 12 + (1 - normalized) * (size.height - 24);

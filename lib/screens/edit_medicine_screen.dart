@@ -1,6 +1,11 @@
 
 import 'package:flutter/material.dart';
 import '../models/medicine_data.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../services/local_notification_service.dart';
+import '../utils/error_messages.dart';
+import '../utils/app_themes.dart';
 
 class EditMedicineScreen extends StatefulWidget {
   final Medicine medicine;
@@ -21,9 +26,9 @@ class EditMedicineScreen extends StatefulWidget {
 
 class _EditMedicineScreenState extends State<EditMedicineScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
-  static const Color background = Color(0xFFF6F7F9);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
   final _formKey = GlobalKey<FormState>();
 
@@ -120,21 +125,49 @@ class _EditMedicineScreenState extends State<EditMedicineScreen> {
     }
   }
 
-  void _saveChanges() {
-    if (!_formKey.currentState!.validate()) return;
+  bool _isSaving = false;
 
-    MedicineData.updateMedicine(
-      id: widget.medicine.id,
-      name: nameController.text.trim(),
-      dosage: dosageController.text.trim(),
-      type: selectedType,
-      time: _formattedTime(),
-      instruction: instructionController.text.trim().isEmpty
-          ? 'No special instructions'
-          : instructionController.text.trim(),
-    );
+  Future<void> _saveChanges() async {
+    if (_isSaving || !_formKey.currentState!.validate()) return;
 
-    widget.onMedicineUpdated();
+    setState(() => _isSaving = true);
+
+    try {
+      await HealthRepository.instance.updateMedicine(
+        id: widget.medicine.docId,
+        name: nameController.text.trim(),
+        dosage: dosageController.text.trim(),
+        type: selectedType,
+        time: _formattedTime(),
+        instruction: instructionController.text.trim().isEmpty
+            ? 'No special instructions'
+            : instructionController.text.trim(),
+      );
+      if (AppPreferencesController.instance.medicineReminders) {
+        try {
+          await LocalNotificationService.instance.scheduleMedicineReminder(
+            docId: widget.medicine.docId,
+            hour: selectedTime.hour,
+            minute: selectedTime.minute,
+            uid: HealthRepository.instance.uid,
+          );
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      widget.onMedicineUpdated();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
   }
 
   @override
@@ -153,7 +186,7 @@ class _EditMedicineScreenState extends State<EditMedicineScreen> {
       hintText: hint,
       prefixIcon: Icon(icon, color: orange),
       filled: true,
-      fillColor: Colors.white,
+      fillColor: AppColors.dynamicCard,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(
@@ -181,7 +214,7 @@ class _EditMedicineScreenState extends State<EditMedicineScreen> {
       padding: const EdgeInsets.only(bottom: 9),
       child: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           color: dark,
           fontSize: 13,
           fontWeight: FontWeight.w800,
@@ -210,10 +243,10 @@ class _EditMedicineScreenState extends State<EditMedicineScreen> {
                       width: 42,
                       height: 42,
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.dynamicCard,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.arrow_back_ios_new_rounded,
                         size: 18,
                         color: dark,
@@ -221,7 +254,7 @@ class _EditMedicineScreenState extends State<EditMedicineScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Edit medicine',
                       style: TextStyle(
@@ -246,7 +279,7 @@ class _EditMedicineScreenState extends State<EditMedicineScreen> {
                   color: const Color(0xFFFFF0E8),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
                     Icon(
                       Icons.medication_outlined,
@@ -300,7 +333,7 @@ class _EditMedicineScreenState extends State<EditMedicineScreen> {
               const SizedBox(height: 19),
               _label('Medicine type'),
               DropdownButtonFormField<String>(
-                value: selectedType,
+                initialValue: selectedType,
                 decoration: _decoration(
                   'Medicine type',
                   Icons.category_outlined,
@@ -350,10 +383,10 @@ class _EditMedicineScreenState extends State<EditMedicineScreen> {
                     vertical: 17,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.dynamicCard,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: const Color(0xFFE8EAEE),
+                      color: AppColors.dynamicDivider(const Color(0xFFE8EAEE)),
                     ),
                   ),
                   child: Row(
@@ -366,14 +399,14 @@ class _EditMedicineScreenState extends State<EditMedicineScreen> {
                       Expanded(
                         child: Text(
                           _formattedTime(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: dark,
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.keyboard_arrow_down_rounded,
                         color: muted,
                       ),
