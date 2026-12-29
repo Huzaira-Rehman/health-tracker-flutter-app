@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-import '../services/auth_service.dart';
-import '../services/firestore_service.dart';
+import '../utils/app_actions.dart';
+import '../repositories/health_repository.dart';
+import '../utils/date_utils.dart';
+import '../utils/error_messages.dart';
+import '../utils/app_themes.dart';
 
 class HeartRateTrackerScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -17,20 +20,28 @@ class HeartRateTrackerScreen extends StatefulWidget {
 
 class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
   static const orange = Color(0xFFFF663B);
-  static const dark = Color(0xFF263344);
-  static const muted = Color(0xFF7C8796);
-  static const background = Color(0xFFF6F7F9);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
-  final List<int> readings = [74, 78, 75, 80, 76, 73, 72];
+  List<int> get readings => HealthRepository.instance.heartRateReadings
+      .take(7)
+      .toList()
+      .reversed
+      .map((r) => r.value.round())
+      .toList();
 
-  int get latest => readings.last;
+  int? get latest => readings.isNotEmpty ? readings.last : null;
 
-  int get average =>
-      (readings.reduce((a, b) => a + b) / readings.length).round();
+  int get average => readings.isEmpty
+      ? 0
+      : (readings.reduce((a, b) => a + b) / readings.length).round();
 
-  int get lowest => readings.reduce((a, b) => a < b ? a : b);
+  int get lowest =>
+      readings.isEmpty ? 0 : readings.reduce((a, b) => a < b ? a : b);
 
-  int get highest => readings.reduce((a, b) => a > b ? a : b);
+  int get highest =>
+      readings.isEmpty ? 0 : readings.reduce((a, b) => a > b ? a : b);
 
   Future<void> _addReading() async {
     final result = await showDialog<int>(
@@ -40,21 +51,24 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
 
     if (!mounted || result == null) return;
 
-    setState(() {
-      readings.removeAt(0);
-      readings.add(result);
-    });
-
-    if (AuthService.instance.isSignedIn) {
-      FirestoreService.instance.addHeartRate(result).catchError((_) {});
+    try {
+      await HealthRepository.instance.addHeartRate(result);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Heart rate reading saved'),
+          backgroundColor: orange,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
     }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Heart rate saved to Firebase!'),
-        backgroundColor: orange,
-      ),
-    );
   }
 
   Widget _metric(String label, String value) {
@@ -63,7 +77,7 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
         children: [
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w800,
               color: dark,
@@ -72,7 +86,7 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
           const SizedBox(height: 5),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               color: muted,
             ),
@@ -84,13 +98,18 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        final recentRecords =
+            HealthRepository.instance.heartRateReadings.take(3).toList();
+        return ColoredBox(
+          color: background,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
             Row(
               children: [
                 InkWell(
@@ -100,10 +119,10 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.dynamicCard,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.arrow_back_ios_new_rounded,
                       size: 18,
                       color: dark,
@@ -111,7 +130,7 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -136,16 +155,20 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
                     ],
                   ),
                 ),
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.notifications_none_rounded,
-                    color: dark,
+                InkWell(
+                  onTap: () => AppActions.openNotifications?.call(),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: AppColors.dynamicCard,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      color: dark,
+                    ),
                   ),
                 ),
               ],
@@ -163,8 +186,8 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
                   Container(
                     width: 62,
                     height: 62,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
+                    decoration: BoxDecoration(
+                      color: AppColors.dynamicCard,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
@@ -174,7 +197,7 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
                     ),
                   ),
                   const SizedBox(height: 15),
-                  const Text(
+                  Text(
                     'LATEST HEART RATE',
                     style: TextStyle(
                       color: muted,
@@ -189,14 +212,14 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        '$latest',
-                        style: const TextStyle(
+                        latest == null ? '--' : '$latest',
+                        style: TextStyle(
                           color: dark,
                           fontSize: 53,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(
                           bottom: 12,
                           left: 6,
@@ -213,8 +236,8 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Sample / manually entered reading',
+                  Text(
+                    'Manually entered reading',
                     style: TextStyle(
                       color: muted,
                       fontSize: 11,
@@ -230,7 +253,7 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
                 horizontal: 8,
               ),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.dynamicCard,
                 borderRadius: BorderRadius.circular(18),
               ),
               child: Row(
@@ -239,20 +262,20 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
                   Container(
                     width: 1,
                     height: 35,
-                    color: const Color(0xFFE8EAEE),
+                    color: AppColors.dynamicDivider(const Color(0xFFE8EAEE)),
                   ),
                   _metric('Lowest', '$lowest BPM'),
                   Container(
                     width: 1,
                     height: 35,
-                    color: const Color(0xFFE8EAEE),
+                    color: AppColors.dynamicDivider(const Color(0xFFE8EAEE)),
                   ),
                   _metric('Highest', '$highest BPM'),
                 ],
               ),
             ),
             const SizedBox(height: 24),
-            const Row(
+            Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
@@ -278,7 +301,7 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
               height: 195,
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 13),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.dynamicCard,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Column(
@@ -292,7 +315,7 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
@@ -317,7 +340,7 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
               ),
             ),
             const SizedBox(height: 22),
-            const Text(
+            Text(
               'Recent readings',
               style: TextStyle(
                 fontSize: 17,
@@ -328,57 +351,63 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
             const SizedBox(height: 12),
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.dynamicCard,
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: Column(
-                children: [
-                  for (
-                  int i = readings.length - 1;
-                  i >= readings.length - 3;
-                  i--
-                  ) ...[
-                    ListTile(
-                      leading: const CircleAvatar(
-                        backgroundColor: Color(0xFFFFF1EA),
-                        child: Icon(
-                          Icons.favorite_border_rounded,
-                          color: orange,
-                          size: 19,
+              child: recentRecords.isEmpty
+                  ? Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Center(
+                        child: Text(
+                          'No heart rate readings logged yet.',
+                          style: TextStyle(color: muted, fontSize: 12),
                         ),
                       ),
-                      title: Text(
-                        '${readings[i]} BPM',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: dark,
-                        ),
-                      ),
-                      subtitle: Text(
-                        i == readings.length - 1
-                            ? 'Latest reading'
-                            : 'Previous reading',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: muted,
-                        ),
-                      ),
-                      trailing: const Icon(
-                        Icons.check_circle_outline_rounded,
-                        color: orange,
-                        size: 19,
-                      ),
+                    )
+                  : Column(
+                      children: [
+                        for (int i = 0; i < recentRecords.length; i++) ...[
+                          ListTile(
+                            leading: const CircleAvatar(
+                              backgroundColor: Color(0xFFFFF1EA),
+                              child: Icon(
+                                Icons.favorite_border_rounded,
+                                color: orange,
+                                size: 19,
+                              ),
+                            ),
+                            title: Text(
+                              '${recentRecords[i].value.round()} BPM',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: dark,
+                              ),
+                            ),
+                            subtitle: Text(
+                              HealthDateUtils.formatRelativeTime(
+                                recentRecords[i].recordedAt,
+                              ),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: muted,
+                              ),
+                            ),
+                            trailing: const Icon(
+                              Icons.check_circle_outline_rounded,
+                              color: orange,
+                              size: 19,
+                            ),
+                          ),
+                          if (i < recentRecords.length - 1)
+                            const Divider(
+                              height: 1,
+                              indent: 16,
+                              endIndent: 16,
+                            ),
+                        ],
+                      ],
                     ),
-                    if (i > readings.length - 3)
-                      const Divider(
-                        height: 1,
-                        indent: 16,
-                        endIndent: 16,
-                      ),
-                  ],
-                ],
-              ),
             ),
             const SizedBox(height: 18),
             SizedBox(
@@ -401,8 +430,8 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            const Text(
-              'Demo values only. This screen does not measure '
+            Text(
+              'Manually entered readings only. This screen does not measure '
                   'your pulse or provide a medical diagnosis.',
               style: TextStyle(
                 color: muted,
@@ -413,6 +442,8 @@ class _HeartRateTrackerScreenState extends State<HeartRateTrackerScreen> {
           ],
         ),
       ),
+        );
+      },
     );
   }
 }
@@ -450,7 +481,7 @@ class _ReadingDialogState extends State<_ReadingDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       title: const Text('Add heart rate'),
       content: Column(
         mainAxisSize: MainAxisSize.min,

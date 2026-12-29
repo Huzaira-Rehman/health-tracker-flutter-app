@@ -1,151 +1,77 @@
 import 'package:flutter/foundation.dart';
-import '../services/auth_service.dart';
-import '../services/firestore_service.dart';
+
+import 'health_records.dart';
 
 class Medicine {
+  final String docId;
   final int id;
-  final String? docId;
   final String name;
   final String dosage;
   final String type;
   final String time;
   final String instruction;
   final DateTime createdAt;
+  final List<String> takenDates;
   bool taken;
 
   Medicine({
+    this.docId = '',
     required this.id,
-    this.docId,
     required this.name,
     required this.dosage,
     required this.type,
     required this.time,
     required this.instruction,
     required this.createdAt,
+    this.takenDates = const [],
     this.taken = false,
   });
+
+  MedicineRecord toRecord(String uid) => MedicineRecord(
+    id: docId,
+    uid: uid,
+    name: name,
+    dosage: dosage,
+    type: type,
+    time: time,
+    instruction: instruction,
+    takenDates: takenDates,
+    createdAt: createdAt,
+    updatedAt: DateTime.now(),
+  );
 }
 
+/// Reactive facade synced from Firestore via `HealthRepository`.
+/// Starts empty when no medicines exist (no fake demo data).
 class MedicineData {
-  static int _nextId = 1;
-
   static final ValueNotifier<List<Medicine>> medicines =
-      ValueNotifier<List<Medicine>>([]);
+      ValueNotifier<List<Medicine>>(const []);
 
-  static void addMedicine({
-    required String name,
-    required String dosage,
-    required String type,
-    required String time,
-    required String instruction,
+  static void syncFromRepository(
+    List<MedicineRecord> records, {
+    required String todayKey,
   }) {
-    final localId = _nextId++;
     medicines.value = [
-      ...medicines.value,
-      Medicine(
-        id: localId,
-        name: name,
-        dosage: dosage,
-        type: type,
-        time: time,
-        instruction: instruction,
-        createdAt: DateTime.now(),
-      ),
+      for (var i = 0; i < records.length; i++)
+        Medicine(
+          docId: records[i].id,
+          id: i + 1,
+          name: records[i].name,
+          dosage: records[i].dosage,
+          type: records[i].type,
+          time: records[i].time,
+          instruction: records[i].instruction,
+          createdAt: records[i].createdAt,
+          takenDates: records[i].takenDates,
+          taken: records[i].isTakenOn(todayKey),
+        ),
     ];
-
-    if (AuthService.instance.isSignedIn) {
-      FirestoreService.instance
-          .addMedicine(
-            name: name,
-            dosage: dosage,
-            type: type,
-            time: time,
-            instruction: instruction,
-          )
-          .catchError((_) => null);
-    }
   }
 
-  static void updateMedicine({
-    required int id,
-    required String name,
-    required String dosage,
-    required String type,
-    required String time,
-    required String instruction,
-  }) {
-    String? targetDocId;
-    medicines.value = medicines.value.map((medicine) {
-      if (medicine.id == id) {
-        targetDocId = medicine.docId;
-        return Medicine(
-          id: medicine.id,
-          docId: medicine.docId,
-          name: name,
-          dosage: dosage,
-          type: type,
-          time: time,
-          instruction: instruction,
-          createdAt: medicine.createdAt,
-          taken: medicine.taken,
-        );
-      }
-      return medicine;
-    }).toList();
-
-    if (AuthService.instance.isSignedIn && targetDocId != null) {
-      FirestoreService.instance
-          .updateMedicine(
-            docId: targetDocId!,
-            name: name,
-            dosage: dosage,
-            type: type,
-            time: time,
-            instruction: instruction,
-          )
-          .catchError((_) {});
+  static Medicine? findById(int id) {
+    for (final m in medicines.value) {
+      if (m.id == id) return m;
     }
-  }
-
-  static void deleteMedicine(int id) {
-    final match = medicines.value.where((m) => m.id == id).toList();
-    final docId = match.isNotEmpty ? match.first.docId : null;
-
-    medicines.value = medicines.value
-        .where((medicine) => medicine.id != id)
-        .toList();
-
-    if (AuthService.instance.isSignedIn && docId != null) {
-      FirestoreService.instance.deleteMedicine(docId).catchError((_) {});
-    }
-  }
-
-  static void toggleTaken(int id) {
-    String? targetDocId;
-    bool nextTaken = false;
-    medicines.value = medicines.value.map((medicine) {
-      if (medicine.id == id) {
-        targetDocId = medicine.docId;
-        nextTaken = !medicine.taken;
-        return Medicine(
-          id: medicine.id,
-          docId: medicine.docId,
-          name: medicine.name,
-          dosage: medicine.dosage,
-          type: medicine.type,
-          time: medicine.time,
-          instruction: medicine.instruction,
-          createdAt: medicine.createdAt,
-          taken: nextTaken,
-        );
-      }
-      return medicine;
-    }).toList();
-
-    if (AuthService.instance.isSignedIn && targetDocId != null) {
-      FirestoreService.instance
-          .toggleMedicineTaken(targetDocId!, nextTaken)
-          .catchError((_) {});
-    }
+    return null;
   }
 }

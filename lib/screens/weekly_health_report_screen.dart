@@ -1,7 +1,12 @@
 
 import 'package:flutter/material.dart';
-import '../services/ai_service.dart';
-import '../services/firestore_service.dart';
+
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../utils/unit_converter.dart';
+import '../utils/date_utils.dart';
+import '../utils/health_calculations.dart';
+import '../utils/app_themes.dart';
 
 class WeeklyHealthReportScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -27,111 +32,23 @@ class WeeklyHealthReportScreen extends StatefulWidget {
 class _WeeklyHealthReportScreenState
     extends State<WeeklyHealthReportScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7B8798);
-  static const Color background = Color(0xFFF6F7F9);
-  static const Color peach = Color(0xFFFFF1EA);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7B8798));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF1EA));
 
   int selectedWeek = 0;
-  bool _loadingAiSummary = false;
-  String? _aiSummary;
-  String? _aiError;
-
-  Future<void> _generateAiSummary() async {
-    if (_loadingAiSummary) return;
-    setState(() {
-      _loadingAiSummary = true;
-      _aiError = null;
-    });
-    try {
-      final data = await FirestoreService.instance.loadLast7DaysSummary();
-      final text = await AiService.instance.generateWeeklySummary(data);
-      await FirestoreService.instance
-          .saveAiInsight(type: 'weekly_report', content: text, metadata: data)
-          .catchError((_) {});
-      if (!mounted) return;
-      setState(() => _aiSummary = text);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _aiError = e.toString());
-    } finally {
-      if (mounted) setState(() => _loadingAiSummary = false);
-    }
-  }
-
-  Widget _buildAiSummaryCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: peach,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFFFDCCF)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.auto_awesome_rounded, color: orange, size: 20),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'AI Weekly Insight',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: dark,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: _loadingAiSummary ? null : _generateAiSummary,
-                child: Text(
-                  _aiSummary == null ? 'Generate' : 'Refresh',
-                  style: const TextStyle(
-                    color: orange,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (_loadingAiSummary)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 10),
-              child: Center(child: CircularProgressIndicator(color: orange)),
-            )
-          else if (_aiError != null)
-            Text(
-              _aiError!,
-              style: const TextStyle(fontSize: 12, color: muted, height: 1.4),
-            )
-          else if (_aiSummary != null)
-            Text(
-              _aiSummary!,
-              style: const TextStyle(fontSize: 13, color: dark, height: 1.5),
-            )
-          else
-            const Text(
-              'Tap "Generate" to analyze your real last 7 days of Firestore health logs with Gemini AI.',
-              style: TextStyle(fontSize: 12, color: muted, height: 1.4),
-            ),
-        ],
-      ),
-    );
-  }
-
-  final List<List<double>> weeklyProgress = [
-    [0.55, 0.68, 0.62, 0.80, 0.74, 0.91, 0.82],
-    [0.48, 0.60, 0.72, 0.65, 0.79, 0.76, 0.85],
-    [0.62, 0.58, 0.71, 0.81, 0.69, 0.77, 0.88],
-  ];
 
   String get weekLabel {
     if (selectedWeek == 0) return 'This week';
     if (selectedWeek == 1) return 'Last week';
     return '2 weeks ago';
+  }
+
+  List<DateTime> _weekDates() {
+    final end = HealthDateUtils.startOfLocalDay(DateTime.now())
+        .subtract(Duration(days: selectedWeek * 7));
+    return HealthDateUtils.recentDays(7, end: end);
   }
 
   void changeWeek(int value) {
@@ -150,10 +67,10 @@ class _WeeklyHealthReportScreenState
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.arrow_back_ios_new_rounded,
               size: 17,
               color: dark,
@@ -161,7 +78,7 @@ class _WeeklyHealthReportScreenState
           ),
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -190,7 +107,7 @@ class _WeeklyHealthReportScreenState
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.dynamicCard,
             borderRadius: BorderRadius.circular(12),
           ),
           child: const Icon(
@@ -206,7 +123,7 @@ class _WeeklyHealthReportScreenState
     return Container(
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(15),
       ),
       child: Row(
@@ -252,10 +169,7 @@ class _WeeklyHealthReportScreenState
     );
   }
 
-  Widget buildOverviewCard() {
-    final scores = [82, 78, 80];
-    final score = scores[selectedWeek];
-
+  Widget buildOverviewCard(int score, bool hasData) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -263,7 +177,7 @@ class _WeeklyHealthReportScreenState
         color: peach,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: const Color(0xFFFFE4D8),
+          color: AppColors.dynamicPeach(const Color(0xFFFFE4D8)),
         ),
       ),
       child: Column(
@@ -304,13 +218,13 @@ class _WeeklyHealthReportScreenState
                   children: [
                     Text(
                       '$score',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 40,
                         fontWeight: FontWeight.w900,
                         color: dark,
                       ),
                     ),
-                    const Text(
+                    Text(
                       'out of 100',
                       style: TextStyle(
                         fontSize: 12,
@@ -323,8 +237,10 @@ class _WeeklyHealthReportScreenState
             ),
           ),
           const SizedBox(height: 17),
-          const Text(
-            'Keep building healthy habits!',
+          Text(
+            hasData
+                ? 'Keep building healthy habits!'
+                : 'No activity logged yet',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w800,
@@ -332,8 +248,10 @@ class _WeeklyHealthReportScreenState
             ),
           ),
           const SizedBox(height: 7),
-          const Text(
-            'Small daily improvements can make a big difference over time.',
+          Text(
+            hasData
+                ? 'Calculated from your saved steps, hydration, sleep, and nutrition logs.'
+                : 'Log your daily activities to generate your weekly report.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,
@@ -349,7 +267,7 @@ class _WeeklyHealthReportScreenState
   Widget buildSectionTitle(String title) {
     return Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w800,
         color: dark,
@@ -357,26 +275,20 @@ class _WeeklyHealthReportScreenState
     );
   }
 
-  Widget buildProgressChart() {
-    final values = weeklyProgress[selectedWeek];
-
-    final days = [
-      'M', 'T', 'W', 'T', 'F', 'S', 'S'
-    ];
-
+  Widget buildProgressChart(List<double> values, List<String> days) {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(19),
         border: Border.all(
-          color: const Color(0xFFF0F1F3),
+          color: AppColors.dynamicDivider(const Color(0xFFF0F1F3)),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Daily activity',
             style: TextStyle(
               fontSize: 13,
@@ -387,7 +299,7 @@ class _WeeklyHealthReportScreenState
           const SizedBox(height: 8),
           Text(
             weekLabel,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               color: muted,
             ),
@@ -406,7 +318,7 @@ class _WeeklyHealthReportScreenState
                         child: Align(
                           alignment: Alignment.bottomCenter,
                           child: FractionallySizedBox(
-                            heightFactor: values[index],
+                            heightFactor: values[index].clamp(0.0, 1.0),
                             child: Container(
                               width: 21,
                               decoration: BoxDecoration(
@@ -423,7 +335,7 @@ class _WeeklyHealthReportScreenState
                       const SizedBox(height: 10),
                       Text(
                         days[index],
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           color: muted,
                         ),
@@ -453,10 +365,10 @@ class _WeeklyHealthReportScreenState
       child: Container(
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.dynamicCard,
           borderRadius: BorderRadius.circular(17),
           border: Border.all(
-            color: const Color(0xFFF0F1F3),
+            color: AppColors.dynamicDivider(const Color(0xFFF0F1F3)),
           ),
         ),
         child: Column(
@@ -488,7 +400,7 @@ class _WeeklyHealthReportScreenState
             const SizedBox(height: 14),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 color: muted,
               ),
@@ -496,7 +408,7 @@ class _WeeklyHealthReportScreenState
             const SizedBox(height: 6),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 19,
                 fontWeight: FontWeight.w800,
                 color: dark,
@@ -505,7 +417,7 @@ class _WeeklyHealthReportScreenState
             const SizedBox(height: 5),
             Text(
               subtitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
                 color: muted,
               ),
@@ -530,7 +442,7 @@ class _WeeklyHealthReportScreenState
     );
   }
 
-  Widget buildHighlights() {
+  Widget buildHighlights(String message) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(17),
@@ -538,15 +450,15 @@ class _WeeklyHealthReportScreenState
         color: peach,
         borderRadius: BorderRadius.circular(17),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
+          const Icon(
             Icons.auto_awesome_rounded,
             color: orange,
             size: 23,
           ),
-          SizedBox(width: 12),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -559,9 +471,9 @@ class _WeeklyHealthReportScreenState
                     color: dark,
                   ),
                 ),
-                SizedBox(height: 7),
+                const SizedBox(height: 7),
                 Text(
-                  'You are making steady progress. Continue logging your activities and focus on consistency.',
+                  message,
                   style: TextStyle(
                     fontSize: 11,
                     height: 1.6,
@@ -578,120 +490,178 @@ class _WeeklyHealthReportScreenState
 
   @override
   Widget build(BuildContext context) {
-    final stepValues = [
-      '55,602',
-      '51,340',
-      '53,120',
-    ];
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        final repo = HealthRepository.instance;
+        final goals = repo.goals;
+        final dates = _weekDates();
+        const weekdayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+        final dayLabels = dates.map((d) => weekdayLetters[d.weekday - 1]).toList();
 
-    final waterValues = [
-      '1.8 L',
-      '1.6 L',
-      '1.9 L',
-    ];
+        var totalSteps = 0;
+        var waterLoggedDays = 0;
+        var totalWaterMl = 0;
+        var sleepLoggedDays = 0;
+        var totalSleepHours = 0.0;
+        var nutritionGoalsAchieved = 0;
+        var loggedDays = 0;
 
-    final sleepValues = [
-      '7h 32m',
-      '7h 10m',
-      '7h 45m',
-    ];
+        final dailyScores = <double>[];
+        for (final date in dates) {
+          final key = HealthDateUtils.dateKey(date);
+          final steps = repo.stepsForDate(key);
+          final water = repo.waterMlForDate(key);
+          final sleep = repo.sleepForDate(key)?.durationHours ?? 0.0;
+          final calories = repo.caloriesConsumedForDate(key);
 
-    final nutritionValues = [
-      '5 goals',
-      '4 goals',
-      '6 goals',
-    ];
+          totalSteps += steps;
+          if (water > 0) {
+            waterLoggedDays++;
+            totalWaterMl += water;
+          }
+          if (sleep > 0) {
+            sleepLoggedDays++;
+            totalSleepHours += sleep;
+          }
+          if (calories > 0 &&
+              goals.dailyCalories > 0 &&
+              calories >= goals.dailyCalories * 0.8 &&
+              calories <= goals.dailyCalories * 1.15) {
+            nutritionGoalsAchieved++;
+          }
+          final dayScore = HealthCalculations.calculateDailyWellnessScore(
+            steps: steps,
+            stepGoal: goals.dailySteps,
+            waterMl: water,
+            waterGoalMl: goals.dailyWaterMl,
+            sleepHours: sleep,
+            sleepGoalHours: goals.dailySleepHours,
+            caloriesConsumed: calories,
+            calorieGoal: goals.dailyCalories,
+          );
+          if (dayScore > 0) loggedDays++;
+          dailyScores.add(dayScore / 100.0);
+        }
 
-    return ColoredBox(
-      color: background,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          20, 16, 20, 32,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            buildHeader(),
-            const SizedBox(height: 23),
-            buildWeekSelector(),
-            const SizedBox(height: 19),
-            buildOverviewCard(),
-            const SizedBox(height: 26),
-            buildSectionTitle('Weekly progress'),
-            const SizedBox(height: 13),
-            buildProgressChart(),
-            const SizedBox(height: 25),
-            buildSectionTitle('Your health summary'),
-            const SizedBox(height: 14),
-            Row(
+        final avgScore = loggedDays > 0
+            ? ((dailyScores.reduce((a, b) => a + b) / loggedDays) * 100).round()
+            : 0;
+        final avgWaterMl =
+            waterLoggedDays > 0 ? totalWaterMl / waterLoggedDays : 0.0;
+        final avgSleepHours =
+            sleepLoggedDays > 0 ? totalSleepHours / sleepLoggedDays : 0.0;
+        final hasData = loggedDays > 0;
+
+        final stepProgress = goals.dailySteps > 0
+            ? (totalSteps / (goals.dailySteps * 7)).clamp(0.0, 1.0)
+            : 0.0;
+        final waterProgress = goals.dailyWaterMl > 0
+            ? (avgWaterMl / goals.dailyWaterMl).clamp(0.0, 1.0)
+            : 0.0;
+        final sleepProgress = goals.dailySleepHours > 0
+            ? (avgSleepHours / goals.dailySleepHours).clamp(0.0, 1.0)
+            : 0.0;
+        final nutritionProgress =
+            (nutritionGoalsAchieved / 7.0).clamp(0.0, 1.0);
+
+        final highlightMessage = hasData
+            ? 'You logged activity on $loggedDays of 7 days with ${HealthDateUtils.formatCommaNumber(totalSteps)} total steps. Keep tracking consistently!'
+            : 'No records logged for $weekLabel yet. Start adding steps, water, sleep, or meals to see your highlights.';
+
+        return ColoredBox(
+          color: background,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              20, 16, 20, 32,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: buildMetricCard(
-                    icon: Icons.directions_walk_rounded,
-                    title: 'Movement',
-                    value: stepValues[selectedWeek],
-                    subtitle: 'Total steps',
-                    progress: 0.79,
-                    onTap: widget.onOpenSteps,
-                  ),
+                buildHeader(),
+                const SizedBox(height: 23),
+                buildWeekSelector(),
+                const SizedBox(height: 19),
+                buildOverviewCard(avgScore, hasData),
+                const SizedBox(height: 26),
+                buildSectionTitle('Weekly progress'),
+                const SizedBox(height: 13),
+                buildProgressChart(dailyScores, dayLabels),
+                const SizedBox(height: 25),
+                buildSectionTitle('Your health summary'),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: buildMetricCard(
+                        icon: Icons.directions_walk_rounded,
+                        title: 'Movement',
+                        value: HealthDateUtils.formatCommaNumber(totalSteps),
+                        subtitle: 'Total steps',
+                        progress: stepProgress,
+                        onTap: widget.onOpenSteps,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: buildMetricCard(
+                        icon: Icons.water_drop_outlined,
+                        title: 'Hydration',
+                        value: UnitConverter.formatWater(
+                          avgWaterMl.round(),
+                          imperial: AppPreferencesController.instance.isImperial,
+                        ),
+                        subtitle: 'Daily average',
+                        progress: waterProgress,
+                        onTap: widget.onOpenWater,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: buildMetricCard(
-                    icon: Icons.water_drop_outlined,
-                    title: 'Hydration',
-                    value: waterValues[selectedWeek],
-                    subtitle: 'Daily average',
-                    progress: 0.72,
-                    onTap: widget.onOpenWater,
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: buildMetricCard(
+                        icon: Icons.nightlight_outlined,
+                        title: 'Sleep',
+                        value: HealthDateUtils.formatDurationHours(avgSleepHours),
+                        subtitle: 'Daily average',
+                        progress: sleepProgress,
+                        onTap: widget.onOpenSleep,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: buildMetricCard(
+                        icon: Icons.restaurant_outlined,
+                        title: 'Nutrition',
+                        value: '$nutritionGoalsAchieved goals',
+                        subtitle: 'Goals achieved',
+                        progress: nutritionProgress,
+                        onTap: widget.onOpenNutrition,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 25),
+                buildSectionTitle('Your highlights'),
+                const SizedBox(height: 13),
+                buildHighlights(highlightMessage),
+                const SizedBox(height: 18),
+                Text(
+                  'Summary averages are calculated from your saved Firestore records for each 7-day window.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: muted,
+                    height: 1.5,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: buildMetricCard(
-                    icon: Icons.nightlight_outlined,
-                    title: 'Sleep',
-                    value: sleepValues[selectedWeek],
-                    subtitle: 'Daily average',
-                    progress: 0.86,
-                    onTap: widget.onOpenSleep,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: buildMetricCard(
-                    icon: Icons.restaurant_outlined,
-                    title: 'Nutrition',
-                    value: nutritionValues[selectedWeek],
-                    subtitle: 'Goals achieved',
-                    progress: 0.71,
-                    onTap: widget.onOpenNutrition,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 25),
-            buildSectionTitle('Your highlights'),
-            const SizedBox(height: 13),
-            buildHighlights(),
-            const SizedBox(height: 18),
-            _buildAiSummaryCard(),
-            const SizedBox(height: 14),
-            const Text(
-              'AI insights are generated from your saved Firebase logs and are for general wellness only.',
-              style: TextStyle(
-                fontSize: 11,
-                color: muted,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

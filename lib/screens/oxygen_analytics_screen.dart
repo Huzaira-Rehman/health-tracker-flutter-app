@@ -1,5 +1,11 @@
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../models/health_records.dart';
+import '../repositories/health_repository.dart';
+import '../utils/date_utils.dart';
+import '../utils/app_themes.dart';
 
 class OxygenAnalyticsScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -18,22 +24,23 @@ class OxygenAnalyticsScreen extends StatefulWidget {
 
 class _OxygenAnalyticsScreenState extends State<OxygenAnalyticsScreen> {
   static const orange = Color(0xFFFF663B);
-  static const dark = Color(0xFF263344);
-  static const muted = Color(0xFF7B8798);
-  static const background = Color(0xFFF6F7F9);
-  static const peach = Color(0xFFFFF2EC);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7B8798));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF2EC));
 
   String period = '7 days';
 
-  final weekly = [97.0, 98.0, 96.0, 98.0, 97.0, 99.0, 98.0];
-  final monthly = [
-    97.0, 96.0, 98.0, 97.0, 98.0,
-    99.0, 97.0, 98.0, 96.0, 98.0,
-    97.0, 99.0, 98.0, 97.0,
-  ];
-
-  List<double> get values =>
-      period == '7 days' ? weekly : monthly;
+  List<VitalRecord> _filteredReadings(List<VitalRecord> all) {
+    final days = period == '7 days' ? 7 : 30;
+    final cutoff = HealthDateUtils.startOfLocalDay(DateTime.now())
+        .subtract(Duration(days: days - 1));
+    final list = all
+        .where((r) => !r.recordedAt.toLocal().isBefore(cutoff))
+        .toList();
+    list.sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
+    return list;
+  }
 
   Widget statistic(String title, String value, IconData icon) {
     return Expanded(
@@ -43,7 +50,7 @@ class _OxygenAnalyticsScreenState extends State<OxygenAnalyticsScreen> {
           horizontal: 8,
         ),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.dynamicCard,
           borderRadius: BorderRadius.circular(15),
         ),
         child: Column(
@@ -52,7 +59,7 @@ class _OxygenAnalyticsScreenState extends State<OxygenAnalyticsScreen> {
             const SizedBox(height: 9),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
                 color: dark,
@@ -61,7 +68,7 @@ class _OxygenAnalyticsScreenState extends State<OxygenAnalyticsScreen> {
             const SizedBox(height: 5),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 color: muted,
               ),
@@ -74,233 +81,266 @@ class _OxygenAnalyticsScreenState extends State<OxygenAnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final average =
-        values.reduce((a, b) => a + b) / values.length;
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        final filtered =
+            _filteredReadings(HealthRepository.instance.oxygenReadings);
+        final values = filtered.map((r) => r.value).toList();
+        final hasData = values.isNotEmpty;
+        final average =
+            hasData ? values.reduce((a, b) => a + b) / values.length : 0.0;
+        final minimum =
+            hasData ? values.reduce((a, b) => a < b ? a : b) : 0.0;
+        final maximum =
+            hasData ? values.reduce((a, b) => a > b ? a : b) : 0.0;
 
-    final minimum = values.reduce((a, b) => a < b ? a : b);
-    final maximum = values.reduce((a, b) => a > b ? a : b);
-
-    return ColoredBox(
-      color: background,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+        return ColoredBox(
+          color: background,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IconButton(
-                  onPressed: widget.onBack,
-                  icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                ),
-                const Expanded(
-                  child: Text(
-                    'Oxygen Analytics',
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w800,
-                      color: dark,
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: widget.onBack,
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded),
                     ),
-                  ),
-                ),
-                const Icon(Icons.insights_rounded, color: orange),
-              ],
-            ),
-            const SizedBox(height: 22),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: peach,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                children: [
-                  const Icon(
-                    Icons.air_rounded,
-                    color: orange,
-                    size: 35,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'AVERAGE BLOOD OXYGEN',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: orange,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '${average.toStringAsFixed(1)}%',
-                    style: const TextStyle(
-                      fontSize: 43,
-                      fontWeight: FontWeight.w900,
-                      color: dark,
-                    ),
-                  ),
-                  const Text(
-                    'Illustrative SpO₂ data',
-                    style: TextStyle(color: muted, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 19),
-            Row(
-              children: [
-                statistic(
-                  'Average',
-                  '${average.toStringAsFixed(1)}%',
-                  Icons.favorite_outline,
-                ),
-                const SizedBox(width: 10),
-                statistic(
-                  'Minimum',
-                  '${minimum.toStringAsFixed(0)}%',
-                  Icons.south_rounded,
-                ),
-                const SizedBox(width: 10),
-                statistic(
-                  'Maximum',
-                  '${maximum.toStringAsFixed(0)}%',
-                  Icons.north_rounded,
-                ),
-              ],
-            ),
-            const SizedBox(height: 27),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Oxygen trend',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: dark,
-                    ),
-                  ),
-                ),
-                DropdownButton<String>(
-                  value: period,
-                  underline: const SizedBox(),
-                  dropdownColor: Colors.white,
-                  items: ['7 days', '30 days'].map((item) {
-                    return DropdownMenuItem(
-                      value: item,
+                    Expanded(
                       child: Text(
-                        item,
-                        style: const TextStyle(
-                          color: orange,
-                          fontSize: 12,
+                        'Oxygen Analytics',
+                        style: TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                          color: dark,
                         ),
                       ),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => period = value);
-                    }
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: 180,
-                    child: CustomPaint(
-                      size: const Size(double.infinity, 180),
-                      painter: OxygenChartPainter(values),
                     ),
+                    const Icon(Icons.insights_rounded, color: orange),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: peach,
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: (period == '7 days'
-                        ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-                        : ['Week 1', 'Week 2', 'Week 3', 'Week 4'])
-                        .map(
-                          (day) => Text(
-                        day,
-                        style: const TextStyle(
-                          color: muted,
-                          fontSize: 10,
-                        ),
-                      ),
-                    )
-                        .toList(),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 25),
-            const Text(
-              'Recent trend values',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: dark,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: values.reversed.take(5).toList().asMap().entries.map(
-                      (entry) {
-                    return ListTile(
-                      leading: const Icon(
+                  child: Column(
+                    children: [
+                      const Icon(
                         Icons.air_rounded,
                         color: orange,
+                        size: 35,
                       ),
-                      title: Text('Reading ${entry.key + 1}'),
-                      trailing: Text(
-                        '${entry.value.toStringAsFixed(0)}%',
-                        style: const TextStyle(
-                          color: dark,
+                      const SizedBox(height: 12),
+                      const Text(
+                        'AVERAGE BLOOD OXYGEN',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: orange,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                    );
-                  },
-                ).toList(),
-              ),
-            ),
-            const SizedBox(height: 22),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: widget.onOpenTracker,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Open Oxygen Tracker'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: orange,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.all(16),
+                      const SizedBox(height: 12),
+                      Text(
+                        hasData ? '${average.toStringAsFixed(1)}%' : '--',
+                        style: TextStyle(
+                          fontSize: 43,
+                          fontWeight: FontWeight.w900,
+                          color: dark,
+                        ),
+                      ),
+                      Text(
+                        hasData
+                            ? 'From ${values.length} saved reading${values.length == 1 ? '' : 's'}'
+                            : 'No SpO₂ readings logged in this period',
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 19),
+                Row(
+                  children: [
+                    statistic(
+                      'Average',
+                      hasData ? '${average.toStringAsFixed(1)}%' : '--',
+                      Icons.favorite_outline,
+                    ),
+                    const SizedBox(width: 10),
+                    statistic(
+                      'Minimum',
+                      hasData ? '${minimum.toStringAsFixed(0)}%' : '--',
+                      Icons.south_rounded,
+                    ),
+                    const SizedBox(width: 10),
+                    statistic(
+                      'Maximum',
+                      hasData ? '${maximum.toStringAsFixed(0)}%' : '--',
+                      Icons.north_rounded,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 27),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Oxygen trend',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: dark,
+                        ),
+                      ),
+                    ),
+                    DropdownButton<String>(
+                      value: period,
+                      underline: const SizedBox(),
+                      dropdownColor: AppColors.dynamicCard,
+                      items: ['7 days', '30 days'].map((item) {
+                        return DropdownMenuItem(
+                          value: item,
+                          child: Text(
+                            item,
+                            style: const TextStyle(
+                              color: orange,
+                              fontSize: 12,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => period = value);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: AppColors.dynamicCard,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 180,
+                        child: hasData
+                            ? CustomPaint(
+                                size: const Size(double.infinity, 180),
+                                painter: OxygenChartPainter(values),
+                              )
+                            : Center(
+                                child: Text(
+                                  'Log SpO₂ readings to see your trend',
+                                  style: TextStyle(color: muted, fontSize: 12),
+                                ),
+                              ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: (period == '7 days'
+                                ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+                                : ['Week 1', 'Week 2', 'Week 3', 'Week 4'])
+                            .map(
+                              (day) => Text(
+                                day,
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 25),
+                Text(
+                  'Recent trend values',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: dark,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.dynamicCard,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: hasData
+                      ? Column(
+                          children: filtered.reversed.take(5).map((record) {
+                            return ListTile(
+                              leading: const Icon(
+                                Icons.air_rounded,
+                                color: orange,
+                              ),
+                              title: Text(
+                                HealthDateUtils.formatShortDate(record.recordedAt),
+                              ),
+                              subtitle: Text(
+                                HealthDateUtils.formatRelativeTime(record.recordedAt),
+                                style: TextStyle(fontSize: 11, color: muted),
+                              ),
+                              trailing: Text(
+                                '${record.value.toStringAsFixed(0)}%',
+                                style: TextStyle(
+                                  color: dark,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        )
+                      : Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Center(
+                            child: Text(
+                              'No saved blood oxygen readings yet.',
+                              style: TextStyle(color: muted, fontSize: 12),
+                            ),
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: widget.onOpenTracker,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Open Oxygen Tracker'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: orange,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.all(16),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Values shown are from your manually saved readings and are for personal recordkeeping only.',
+                  style: TextStyle(fontSize: 11, color: muted),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            const Text(
-              'Charts use sample values and are not yet connected to manually saved readings.',
-              style: TextStyle(fontSize: 11, color: muted),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -327,6 +367,12 @@ class OxygenChartPainter extends CustomPainter {
 
     if (values.isEmpty) return;
 
+    final rawMin = values.reduce((a, b) => a < b ? a : b);
+    final rawMax = values.reduce((a, b) => a > b ? a : b);
+    final minVal = (rawMin - 2).clamp(50.0, 98.0);
+    final maxVal = (rawMax + 1).clamp(minVal + 2, 100.0);
+    final range = (maxVal - minVal).clamp(1.0, 100.0);
+
     final path = Path();
 
     for (int i = 0; i < values.length; i++) {
@@ -335,7 +381,7 @@ class OxygenChartPainter extends CustomPainter {
           : size.width * i / (values.length - 1);
 
       final normalized =
-      ((values[i] - 90) / 10).clamp(0.0, 1.0);
+      ((values[i] - minVal) / range).clamp(0.0, 1.0);
 
       final y = size.height -
           normalized * (size.height - 25) -
@@ -365,6 +411,6 @@ class OxygenChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant OxygenChartPainter oldDelegate) {
-    return oldDelegate.values != values;
+    return !listEquals(oldDelegate.values, values);
   }
 }

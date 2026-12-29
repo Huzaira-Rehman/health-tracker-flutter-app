@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import '../models/glucose_data.dart';
+import '../utils/app_themes.dart';
 
 class GlucoseAnalyticsScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -17,9 +18,9 @@ class GlucoseAnalyticsScreen extends StatefulWidget {
 
 class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
-  static const Color background = Color(0xFFF6F7F9);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
   String selectedPeriod = 'All';
 
@@ -81,7 +82,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
       child: Container(
         padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.dynamicCard,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -91,7 +92,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
             const SizedBox(height: 11),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 color: dark,
                 fontSize: 20,
                 fontWeight: FontWeight.w800,
@@ -100,7 +101,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
             const SizedBox(height: 5),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 color: muted,
                 fontSize: 11,
               ),
@@ -157,7 +158,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: const Color(0xFFFFF1EA),
+              color: AppColors.dynamicPeach(const Color(0xFFFFF1EA)),
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
@@ -173,7 +174,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
               children: [
                 Text(
                   '${reading.value} mg/dL',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: dark,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -182,7 +183,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
                 const SizedBox(height: 4),
                 Text(
                   reading.type,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: muted,
                     fontSize: 11,
                   ),
@@ -195,7 +196,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
             children: [
               Text(
                 _formatDate(reading.date),
-                style: const TextStyle(
+                style: TextStyle(
                   color: dark,
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
@@ -204,7 +205,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
               const SizedBox(height: 4),
               Text(
                 _formatTime(reading.date),
-                style: const TextStyle(
+                style: TextStyle(
                   color: muted,
                   fontSize: 10,
                 ),
@@ -261,10 +262,10 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.dynamicCard,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.arrow_back_ios_new_rounded,
                           size: 18,
                           color: dark,
@@ -272,7 +273,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -301,7 +302,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
                       width: 42,
                       height: 42,
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.dynamicCard,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Icon(
@@ -398,7 +399,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Values shown in mg/dL',
                   style: TextStyle(
                     color: muted,
@@ -406,7 +407,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
                   ),
                 ),
                 const SizedBox(height: 23),
-                const Text(
+                Text(
                   'Glucose trend',
                   style: TextStyle(
                     color: dark,
@@ -419,11 +420,11 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
                   height: 215,
                   padding: const EdgeInsets.all(17),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.dynamicCard,
                     borderRadius: BorderRadius.circular(19),
                   ),
                   child: chartValues.isEmpty
-                      ? const Center(
+                      ? Center(
                     child: Text(
                       'No readings in this period',
                       style: TextStyle(color: muted),
@@ -441,7 +442,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
                   mainAxisAlignment:
                   MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Reading history',
                       style: TextStyle(
                         color: dark,
@@ -462,11 +463,11 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
                 const SizedBox(height: 13),
                 Container(
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.dynamicCard,
                     borderRadius: BorderRadius.circular(18),
                   ),
                   child: history.isEmpty
-                      ? const Padding(
+                      ? Padding(
                     padding: EdgeInsets.all(25),
                     child: Center(
                       child: Text(
@@ -492,7 +493,7 @@ class _GlucoseAnalyticsScreenState extends State<GlucoseAnalyticsScreen> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                const Text(
+                Text(
                   'These charts show recorded values only. '
                       'Glucose readings should be interpreted '
                       'with their meal timing and clinical context.',

@@ -1,5 +1,11 @@
 
 import 'package:flutter/material.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../utils/unit_converter.dart';
+import '../utils/date_utils.dart';
+import '../utils/health_calculations.dart';
+import '../utils/app_themes.dart';
 
 class HealthAnalyticsScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -41,26 +47,15 @@ class HealthAnalyticsScreen extends StatefulWidget {
 class _HealthAnalyticsScreenState
     extends State<HealthAnalyticsScreen> {
   static const orange = Color(0xFFFF663B);
-  static const dark = Color(0xFF263344);
-  static const muted = Color(0xFF7B8798);
-  static const background = Color(0xFFF6F7F9);
-  static const peach = Color(0xFFFFF2EC);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7B8798));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF2EC));
 
   String selectedPeriod = '7 days';
 
-  final weeklyScores = <double>[
-    66, 73, 69, 81, 86, 78, 91
-  ];
-
-  final monthlyScores = <double>[
-    64, 69, 72, 70, 77, 75, 82,
-    79, 85, 81, 88, 84, 91, 82
-  ];
-
-  List<double> get currentScores =>
-      selectedPeriod == '7 days'
-          ? weeklyScores
-          : monthlyScores;
+  List<double> get currentScores => HealthRepository.instance
+      .wellnessTrend(selectedPeriod == '7 days' ? 7 : 30);
 
   Widget analyticsTab(
       String title,
@@ -115,7 +110,7 @@ class _HealthAnalyticsScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
+        Row(
           children: [
             Text(
               'Explore analytics',
@@ -206,6 +201,8 @@ class _HealthAnalyticsScreenState
   }
 
   Widget buildScoreCard() {
+    final score = HealthRepository.instance.todayWellnessScore;
+    final progress = (score / 100.0).clamp(0.0, 1.0);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
@@ -213,7 +210,7 @@ class _HealthAnalyticsScreenState
         color: peach,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: const Color(0xFFFFE6DA),
+          color: AppColors.dynamicPeach(const Color(0xFFFFE6DA)),
         ),
       ),
       child: Column(
@@ -238,7 +235,7 @@ class _HealthAnalyticsScreenState
                   width: 168,
                   height: 168,
                   child: CircularProgressIndicator(
-                    value: 0.82,
+                    value: progress,
                     strokeWidth: 12,
                     strokeCap: StrokeCap.round,
                     backgroundColor:
@@ -249,18 +246,18 @@ class _HealthAnalyticsScreenState
                     ),
                   ),
                 ),
-                const Column(
+                Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      '82',
+                      '$score',
                       style: TextStyle(
                         fontSize: 40,
                         fontWeight: FontWeight.w900,
                         color: dark,
                       ),
                     ),
-                    SizedBox(height: 5),
+                    const SizedBox(height: 5),
                     Text(
                       'out of 100',
                       style: TextStyle(
@@ -274,8 +271,10 @@ class _HealthAnalyticsScreenState
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Your health is looking good',
+          Text(
+            score == 0
+                ? 'Start logging to see your score'
+                : 'Calculated from your saved records',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w800,
@@ -283,7 +282,7 @@ class _HealthAnalyticsScreenState
             ),
           ),
           const SizedBox(height: 7),
-          const Text(
+          Text(
             'Keep tracking your daily habits to maintain your progress.',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -318,7 +317,7 @@ class _HealthAnalyticsScreenState
               const SizedBox(height: 9),
               Text(
                 value,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                   color: dark,
@@ -327,7 +326,7 @@ class _HealthAnalyticsScreenState
               const SizedBox(height: 5),
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   color: muted,
                 ),
@@ -346,16 +345,23 @@ class _HealthAnalyticsScreenState
   }
 
   Widget buildStats() {
+    final repo = HealthRepository.instance;
+    final days = selectedPeriod == '7 days' ? 7 : 30;
+    final stepsTotal = repo.dailyStepTotals(days).fold(0, (s, v) => s + v);
+    final waterAvgL =
+        HealthCalculations.average(repo.dailyWaterTotals(days)) / 1000.0;
+    final sleepAvg = HealthCalculations.average(repo.dailySleepTotals(days));
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(17),
       ),
       child: Row(
         children: [
           statItem(
-            '55,602',
+            HealthDateUtils.formatCommaNumber(stepsTotal),
             'Steps',
             Icons.directions_walk_rounded,
             widget.onOpenSteps,
@@ -363,10 +369,13 @@ class _HealthAnalyticsScreenState
           Container(
             width: 1,
             height: 65,
-            color: const Color(0xFFE8EAEE),
+            color: AppColors.dynamicDivider(const Color(0xFFE8EAEE)),
           ),
           statItem(
-            '1.8 L',
+            UnitConverter.formatWater(
+              (waterAvgL * 1000).round(),
+              imperial: AppPreferencesController.instance.isImperial,
+            ),
             'Water',
             Icons.water_drop_outlined,
             widget.onOpenWater,
@@ -374,10 +383,12 @@ class _HealthAnalyticsScreenState
           Container(
             width: 1,
             height: 65,
-            color: const Color(0xFFE8EAEE),
+            color: AppColors.dynamicDivider(const Color(0xFFE8EAEE)),
           ),
           statItem(
-            '7h 32m',
+            sleepAvg > 0
+                ? HealthDateUtils.formatDurationHours(sleepAvg)
+                : '0h 00m',
             'Sleep',
             Icons.nightlight_outlined,
             widget.onOpenSleep,
@@ -392,7 +403,7 @@ class _HealthAnalyticsScreenState
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
@@ -410,12 +421,17 @@ class _HealthAnalyticsScreenState
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: (selectedPeriod == '7 days'
-                ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+                ? HealthDateUtils.recentDays(7).map((d) {
+                    const shortDays = [
+                      'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+                    ];
+                    return shortDays[d.weekday - 1];
+                  }).toList()
                 : ['Week 1', 'Week 2', 'Week 3', 'Week 4'])
                 .map(
                   (label) => Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10,
                   color: muted,
                 ),
@@ -443,10 +459,10 @@ class _HealthAnalyticsScreenState
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.dynamicCard,
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
-              color: const Color(0xFFF0F1F3),
+              color: AppColors.dynamicDivider(const Color(0xFFF0F1F3)),
             ),
           ),
           child: Row(
@@ -471,7 +487,7 @@ class _HealthAnalyticsScreenState
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                         color: dark,
@@ -480,7 +496,7 @@ class _HealthAnalyticsScreenState
                     const SizedBox(height: 5),
                     Text(
                       subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         color: muted,
                       ),
@@ -490,7 +506,7 @@ class _HealthAnalyticsScreenState
               ),
               Text(
                 value,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: muted,
@@ -511,146 +527,164 @@ class _HealthAnalyticsScreenState
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        final repo = HealthRepository.instance;
+        final days = selectedPeriod == '7 days' ? 7 : 30;
+        final stepsTotal = repo.dailyStepTotals(days).fold(0, (s, v) => s + v);
+        final waterAvgL =
+            HealthCalculations.average(repo.dailyWaterTotals(days)) / 1000.0;
+        final sleepAvg = HealthCalculations.average(repo.dailySleepTotals(days));
+        final foodCount = repo.foodEntries.length;
+
+        return ColoredBox(
+          color: background,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 30),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                IconButton(
-                  onPressed: widget.onBack,
-                  icon: const Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                  ),
-                ),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'YOUR OVERVIEW',
-                        style: TextStyle(
-                          fontSize: 10,
-                          letterSpacing: 1.4,
-                          fontWeight: FontWeight.w700,
-                          color: muted,
-                        ),
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: widget.onBack,
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
                       ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Health analytics',
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'YOUR OVERVIEW',
+                            style: TextStyle(
+                              fontSize: 10,
+                              letterSpacing: 1.4,
+                              fontWeight: FontWeight.w700,
+                              color: muted,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Health analytics',
+                            style: TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              color: dark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.insights_rounded,
+                      color: orange,
+                      size: 25,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 23),
+                buildAnalyticsNavigation(),
+                const SizedBox(height: 23),
+                buildScoreCard(),
+                const SizedBox(height: 18),
+                buildStats(),
+                const SizedBox(height: 26),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Your health trend',
                         style: TextStyle(
-                          fontSize: 21,
+                          fontSize: 16,
                           fontWeight: FontWeight.w800,
                           color: dark,
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const Icon(
-                  Icons.insights_rounded,
-                  color: orange,
-                  size: 25,
-                ),
-              ],
-            ),
-            const SizedBox(height: 23),
-            buildAnalyticsNavigation(),
-            const SizedBox(height: 23),
-            buildScoreCard(),
-            const SizedBox(height: 18),
-            buildStats(),
-            const SizedBox(height: 26),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Your health trend',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: dark,
                     ),
+                    DropdownButton<String>(
+                      value: selectedPeriod,
+                      underline: const SizedBox(),
+                      items: ['7 days', '30 days'].map((item) {
+                        return DropdownMenuItem(
+                          value: item,
+                          child: Text(
+                            item,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: orange,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => selectedPeriod = value);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                buildTrendChart(),
+                const SizedBox(height: 25),
+                Text(
+                  'Health details',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: dark,
                   ),
                 ),
-                DropdownButton<String>(
-                  value: selectedPeriod,
-                  underline: const SizedBox(),
-                  items: ['7 days', '30 days'].map((item) {
-                    return DropdownMenuItem(
-                      value: item,
-                      child: Text(
-                        item,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: orange,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (value) {
-                    if (value != null) {
-                      setState(() => selectedPeriod = value);
-                    }
-                  },
+                const SizedBox(height: 13),
+                detailTile(
+                  icon: Icons.directions_walk_rounded,
+                  title: 'Movement',
+                  subtitle: 'Steps walked ($selectedPeriod)',
+                  value: '${HealthDateUtils.formatCommaNumber(stepsTotal)} steps',
+                  onTap: widget.onOpenSteps,
+                ),
+                detailTile(
+                  icon: Icons.restaurant_outlined,
+                  title: 'Nutrition',
+                  subtitle: 'Logged food entries',
+                  value: '$foodCount meals',
+                  onTap: widget.onOpenNutrition,
+                ),
+                detailTile(
+                  icon: Icons.water_drop_outlined,
+                  title: 'Hydration',
+                  subtitle: 'Daily water average',
+                  value: UnitConverter.formatWater(
+                    (waterAvgL * 1000).round(),
+                    imperial: AppPreferencesController.instance.isImperial,
+                  ),
+                  onTap: widget.onOpenWater,
+                ),
+                detailTile(
+                  icon: Icons.nightlight_outlined,
+                  title: 'Sleep',
+                  subtitle: 'Average sleep duration',
+                  value: sleepAvg > 0
+                      ? HealthDateUtils.formatDurationHours(sleepAvg)
+                      : '0h 00m',
+                  onTap: widget.onOpenSleep,
+                ),
+                const SizedBox(height: 13),
+                Text(
+                  'Analytics are calculated from your saved Firestore records.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: muted,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            buildTrendChart(),
-            const SizedBox(height: 25),
-            const Text(
-              'Health details',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: dark,
-              ),
-            ),
-            const SizedBox(height: 13),
-            detailTile(
-              icon: Icons.directions_walk_rounded,
-              title: 'Movement',
-              subtitle: 'Steps walked',
-              value: '55,602 steps',
-              onTap: widget.onOpenSteps,
-            ),
-            detailTile(
-              icon: Icons.restaurant_outlined,
-              title: 'Nutrition',
-              subtitle: 'Healthy eating habits',
-              value: '5 goals met',
-              onTap: widget.onOpenNutrition,
-            ),
-            detailTile(
-              icon: Icons.water_drop_outlined,
-              title: 'Hydration',
-              subtitle: 'Daily water intake',
-              value: '1.8 L',
-              onTap: widget.onOpenWater,
-            ),
-            detailTile(
-              icon: Icons.nightlight_outlined,
-              title: 'Sleep',
-              subtitle: 'Average sleep duration',
-              value: '7h 32m',
-              onTap: widget.onOpenSleep,
-            ),
-            const SizedBox(height: 13),
-            const Text(
-              'Analytics values currently use demonstration data.',
-              style: TextStyle(
-                fontSize: 11,
-                color: muted,
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

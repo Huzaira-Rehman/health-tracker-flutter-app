@@ -1,7 +1,12 @@
 
 import 'package:flutter/material.dart';
-import '../services/auth_service.dart';
-import '../services/firestore_service.dart';
+import '../utils/app_actions.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../utils/date_utils.dart';
+import '../utils/error_messages.dart';
+import '../utils/unit_converter.dart';
+import '../utils/app_themes.dart';
 
 class WeightTrackerScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -18,61 +23,72 @@ class WeightTrackerScreen extends StatefulWidget {
 
 class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
-  static const Color background = Color(0xFFF6F7F9);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
-  double currentWeight = 62.0;
-  double startingWeight = 65.4;
-  double targetWeight = 58.0;
+  double? get currentWeight => HealthRepository.instance.latestWeightKg;
 
-  final List<double> weightHistory = [
-    65.4,
-    64.8,
-    64.2,
-    63.9,
-    63.1,
-    62.5,
-    62.0,
-  ];
+  double? get startingWeight {
+    final repo = HealthRepository.instance;
+    if (repo.profile?.startingWeightKg != null &&
+        repo.profile!.startingWeightKg! > 0) {
+      return repo.profile!.startingWeightKg;
+    }
+    if (repo.weightReadings.isNotEmpty) {
+      return repo.weightReadings.last.value;
+    }
+    return currentWeight;
+  }
 
-  void _showAddWeightDialog() {
-    showDialog<double>(
+  double get targetWeight {
+    final t = HealthRepository.instance.goals.targetWeightKg;
+    return t > 0 ? t : 0;
+  }
+
+  List<double> get weightHistory => HealthRepository.instance.weightReadings
+      .take(7)
+      .toList()
+      .reversed
+      .map((r) => r.value)
+      .toList();
+
+  Future<void> _showAddWeightDialog() async {
+    final value = await showDialog<double>(
       context: context,
       builder: (dialogContext) {
         return _WeightEntryDialog(
-          initialWeight: currentWeight,
+          initialWeight: currentWeight ?? 60.0,
         );
       },
-    ).then((value) {
-      if (!mounted || value == null) return;
+    );
+    if (!mounted || value == null) return;
 
-      setState(() {
-        currentWeight = value;
-        weightHistory.removeAt(0);
-        weightHistory.add(value);
-      });
-
-      if (AuthService.instance.isSignedIn) {
-        FirestoreService.instance
-            .addWeightLog(weightKg: value)
-            .catchError((_) {});
-      }
-
+    try {
+      await HealthRepository.instance.addWeight(value);
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Weight saved to Firebase!'),
+          content: Text('Weight updated successfully!'),
           backgroundColor: orange,
           behavior: SnackBarBehavior.floating,
         ),
       );
-    });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
   }
 
   void _showDetails(String title, String message) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(24),
@@ -89,7 +105,7 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: dark,
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
@@ -98,7 +114,7 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
                 const SizedBox(height: 12),
                 Text(
                   message,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: muted,
                     fontSize: 14,
                     height: 1.6,
@@ -134,10 +150,10 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.arrow_back_ios_new_rounded,
               size: 18,
               color: dark,
@@ -145,7 +161,7 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
           ),
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -170,16 +186,20 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
             ],
           ),
         ),
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Icon(
-            Icons.notifications_none_rounded,
-            color: dark,
+        InkWell(
+          onTap: () => AppActions.openNotifications?.call(),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.dynamicCard,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.notifications_none_rounded,
+              color: dark,
+            ),
           ),
         ),
       ],
@@ -191,7 +211,7 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
       height: 205,
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4EE),
+        color: AppColors.dynamicPeach(const Color(0xFFFFF4EE)),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: const Color(0xFFFFE8DB),
@@ -213,15 +233,20 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  '${currentWeight.toStringAsFixed(1)} kg',
-                  style: const TextStyle(
+                  currentWeight == null
+                      ? '-- ${UnitConverter.weightUnit(imperial: AppPreferencesController.instance.isImperial)}'
+                      : UnitConverter.formatWeight(
+                          currentWeight!,
+                          imperial: AppPreferencesController.instance.isImperial,
+                        ),
+                  style: TextStyle(
                     color: dark,
                     fontSize: 34,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'current weight',
                   style: TextStyle(
                     color: muted,
@@ -242,7 +267,7 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
         children: [
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               color: dark,
               fontSize: 15,
               fontWeight: FontWeight.w800,
@@ -251,7 +276,7 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
           const SizedBox(height: 5),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: muted,
               fontSize: 10,
             ),
@@ -262,31 +287,44 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
   }
 
   Widget _statistics() {
-    final change = currentWeight - startingWeight;
-    final changeText =
-        '${change > 0 ? '+' : ''}${change.toStringAsFixed(1)} kg';
+    final imperial = AppPreferencesController.instance.isImperial;
+    final curr = currentWeight;
+    final start = startingWeight;
+    final target = targetWeight;
+    final diffValue = (curr != null && start != null)
+        ? (imperial
+            ? UnitConverter.kgToLb(curr - start)
+            : (curr - start))
+        : 0.0;
+    final changeText = (curr != null && start != null)
+        ? '${diffValue > 0 ? '+' : ''}${diffValue.toStringAsFixed(1)} ${UnitConverter.weightUnit(imperial: imperial)}'
+        : '--';
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 20),
       child: Row(
         children: [
           _statItem(
-            '${startingWeight.toStringAsFixed(1)} kg',
+            start == null
+                ? '--'
+                : UnitConverter.formatWeight(start, imperial: imperial),
             'Starting',
           ),
           Container(
             width: 1,
             height: 35,
-            color: const Color(0xFFE5E7EB),
+            color: AppColors.dynamicDivider(const Color(0xFFE5E7EB)),
           ),
           _statItem(
-            '${targetWeight.toStringAsFixed(0)} kg',
+            target <= 0
+                ? 'Not set'
+                : UnitConverter.formatWeight(target, imperial: imperial),
             'Target',
           ),
           Container(
             width: 1,
             height: 35,
-            color: const Color(0xFFE5E7EB),
+            color: AppColors.dynamicDivider(const Color(0xFFE5E7EB)),
           ),
           _statItem(changeText, 'Change'),
         ],
@@ -300,14 +338,14 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 15, 12, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(20),
       ),
       child: CustomPaint(
         painter: _WeightChartPainter(
           values: List<double>.from(weightHistory),
         ),
-        child: const Padding(
+        child: Padding(
           padding: EdgeInsets.only(
             left: 3,
             right: 3,
@@ -350,7 +388,7 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
     required VoidCallback onTap,
   }) {
     return Material(
-      color: Colors.white,
+      color: AppColors.dynamicCard,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -364,7 +402,7 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF1EA),
+                  color: AppColors.dynamicPeach(const Color(0xFFFFF1EA)),
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
@@ -380,7 +418,7 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: dark,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
@@ -389,7 +427,7 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
                     const SizedBox(height: 4),
                     Text(
                       subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: muted,
                         fontSize: 11,
                       ),
@@ -399,13 +437,13 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
               ),
               Text(
                 trailing,
-                style: const TextStyle(
+                style: TextStyle(
                   color: muted,
                   fontSize: 10,
                 ),
               ),
               const SizedBox(width: 6),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 color: muted,
                 size: 19,
@@ -418,12 +456,21 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
   }
 
   Widget _details() {
-    final remaining = currentWeight - targetWeight;
+    final curr = currentWeight;
+    final start = startingWeight;
+    final target = targetWeight;
+    final latestEntry = HealthRepository.instance.weightReadings.isNotEmpty
+        ? HealthRepository.instance.weightReadings.first
+        : null;
+    final isImperial = AppPreferencesController.instance.isImperial;
+    final remainingText = (curr != null && target > 0)
+        ? '${UnitConverter.formatWeight((curr - target).abs(), imperial: isImperial)} ${(curr - target) >= 0 ? 'to go' : 'below target'}'
+        : 'Set a target weight in Goals';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Details',
           style: TextStyle(
             color: dark,
@@ -439,8 +486,14 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
               _detailRow(
                 icon: Icons.calendar_today_outlined,
                 title: 'Last entry',
-                subtitle: '${currentWeight.toStringAsFixed(1)} kg',
-                trailing: 'Today',
+                subtitle: curr == null
+                    ? 'No weight logged yet'
+                    : UnitConverter.formatWeight(curr, imperial: isImperial),
+                trailing: latestEntry == null
+                    ? 'Add'
+                    : HealthDateUtils.formatRelativeTime(
+                        latestEntry.recordedAt,
+                      ),
                 onTap: _showAddWeightDialog,
               ),
               const Divider(
@@ -450,15 +503,14 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
               _detailRow(
                 icon: Icons.flag_outlined,
                 title: 'Progress to goal',
-                subtitle:
-                '${remaining.abs().toStringAsFixed(1)} kg ${remaining >= 0 ? 'to go' : 'below target'}',
+                subtitle: remainingText,
                 trailing: 'View',
                 onTap: () {
                   _showDetails(
                     'Progress to goal',
-                    'Starting weight: ${startingWeight.toStringAsFixed(1)} kg\n'
-                        'Current weight: ${currentWeight.toStringAsFixed(1)} kg\n'
-                        'Target weight: ${targetWeight.toStringAsFixed(1)} kg',
+                    'Starting weight: ${start == null ? '--' : UnitConverter.formatWeight(start, imperial: isImperial)}\n'
+                        'Current weight: ${curr == null ? '--' : UnitConverter.formatWeight(curr, imperial: isImperial)}\n'
+                        'Target weight: ${target <= 0 ? 'Not set' : UnitConverter.formatWeight(target, imperial: isImperial)}',
                   );
                 },
               ),
@@ -471,70 +523,75 @@ class _WeightTrackerScreenState extends State<WeightTrackerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _header(),
-            const SizedBox(height: 22),
-            _weightCard(),
-            _statistics(),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        return ColoredBox(
+          color: background,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Your trend',
-                  style: TextStyle(
-                    color: dark,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
+                _header(),
+                const SizedBox(height: 22),
+                _weightCard(),
+                _statistics(),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Your trend',
+                      style: TextStyle(
+                        color: dark,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      '${weightHistory.length} logs',
+                      style: const TextStyle(
+                        color: orange,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
-                const Text(
-                  '7 days',
-                  style: TextStyle(
-                    color: orange,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                const SizedBox(height: 13),
+                _trendChart(),
+                const SizedBox(height: 24),
+                _details(),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: _showAddWeightDialog,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text(
+                      'Update weight',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: orange,
+                      foregroundColor: Colors.white,
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 13),
-            _trendChart(),
-            const SizedBox(height: 24),
-            _details(),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: _showAddWeightDialog,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text(
-                  'Update weight',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: orange,
-                  foregroundColor: Colors.white,
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -553,8 +610,8 @@ class _WeightEntryDialog extends StatefulWidget {
 
 class _WeightEntryDialogState extends State<_WeightEntryDialog> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
 
   late final TextEditingController _controller;
 
@@ -593,11 +650,11 @@ class _WeightEntryDialogState extends State<_WeightEntryDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
       ),
-      title: const Text(
+      title: Text(
         'Update weight',
         style: TextStyle(
           color: dark,
@@ -608,7 +665,7 @@ class _WeightEntryDialogState extends State<_WeightEntryDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
+            Text(
               'Enter your latest weight in kilograms.',
               style: TextStyle(
                 color: muted,
@@ -649,7 +706,7 @@ class _WeightEntryDialogState extends State<_WeightEntryDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text(
+          child: Text(
             'Cancel',
             style: TextStyle(color: muted),
           ),
@@ -742,7 +799,7 @@ class _WeightChartPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
 
-    final marker = points[points.length - 2];
+    final marker = points.last;
 
     canvas.drawCircle(marker, 4, pointPaint);
     canvas.drawCircle(marker, 4, borderPaint);
