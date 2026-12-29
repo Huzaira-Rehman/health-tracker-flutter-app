@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'fitness_onboarding_screen.dart';
+import '../utils/app_themes.dart';
 
 class HealthTrackingScreen extends StatefulWidget {
   const HealthTrackingScreen({super.key});
@@ -11,9 +12,9 @@ class HealthTrackingScreen extends StatefulWidget {
 
 class _HealthTrackingScreenState
     extends State<HealthTrackingScreen> {
-  static const Color background = Color(0xFFF5F6F8);
-  static const Color darkText = Color(0xFF252E3D);
-  static const Color secondaryText = Color(0xFF727D8D);
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF5F6F8));
+  static Color get darkText => AppColors.dynamicText(const Color(0xFF252E3D));
+  static Color get secondaryText => AppColors.dynamicMuted(const Color(0xFF727D8D));
   static const Color orange = Color(0xFFFF6938);
 
   final PageController _pageController = PageController();
@@ -112,7 +113,7 @@ class _HealthTrackingScreenState
                             );
                             debugPrint('$error');
 
-                            return const Center(
+                            return Center(
                               child: Icon(
                                 Icons.image_not_supported_outlined,
                                 size: 60,
@@ -135,7 +136,7 @@ class _HealthTrackingScreenState
                           width: 36,
                           height: 36,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: AppColors.dynamicCard,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(
@@ -145,7 +146,7 @@ class _HealthTrackingScreenState
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Text(
+                        Text(
                           'HEALTH TRACKER',
                           style: TextStyle(
                             fontFamily: 'Roboto',
@@ -171,8 +172,8 @@ class _HealthTrackingScreenState
                 24,
                 24,
               ),
-              decoration: const BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(
+                color: AppColors.dynamicCard,
                 borderRadius: BorderRadius.vertical(
                   top: Radius.circular(32),
                 ),
@@ -210,7 +211,7 @@ class _HealthTrackingScreenState
                   Text(
                     page['title']!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Roboto',
                       fontSize: 26,
                       fontWeight: FontWeight.w700,
@@ -226,7 +227,7 @@ class _HealthTrackingScreenState
                   Text(
                     page['description']!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Roboto',
                       fontSize: 12,
                       fontWeight: FontWeight.w400,

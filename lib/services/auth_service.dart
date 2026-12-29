@@ -1,104 +1,121 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'firestore_service.dart';
 
+import '../utils/validators.dart';
+
+/// Thin wrapper over Firebase Authentication.
+/// Performs real Firebase Auth operations with no mock/hardcoded credentials.
 class AuthService {
-  AuthService._();
+  final FirebaseAuth _auth;
 
-  static final AuthService instance = AuthService._();
-
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  AuthService({FirebaseAuth? auth}) : _auth = auth ?? FirebaseAuth.instance;
 
   User? get currentUser => _auth.currentUser;
-  String? get uid => _auth.currentUser?.uid;
-  bool get isSignedIn => _auth.currentUser != null;
-
+  String? get currentUid => _auth.currentUser?.uid;
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
-  Future<UserCredential> signUp({
-    required String name,
+  String _validatedEmail(String email) {
+    final trimmed = email.trim();
+    final error = Validators.email(trimmed);
+    if (error != null) {
+      throw FormatException(error);
+    }
+    return trimmed;
+  }
+
+  Future<UserCredential> registerWithEmail({
+    required String fullName,
     required String email,
     required String password,
   }) async {
+    final validEmail = _validatedEmail(email);
     final credential = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
+      email: validEmail,
       password: password,
     );
 
-    final user = credential.user;
-    if (user != null) {
-      await user.updateDisplayName(name.trim());
-      await FirestoreService.instance.createInitialUserDocument(
-        uid: user.uid,
-        name: name.trim(),
-        email: email.trim(),
-      );
-      try {
-        await user.sendEmailVerification();
-      } catch (_) {
-        // Non-blocking: user can resend from the verification screen.
-      }
+    if (fullName.trim().isNotEmpty) {
+      await credential.user?.updateDisplayName(fullName.trim());
     }
 
     return credential;
   }
 
-  Future<UserCredential> signIn({
+  Future<UserCredential> signInWithEmail({
     required String email,
     required String password,
-  }) async {
-    final credential = await _auth.signInWithEmailAndPassword(
-      email: email.trim(),
+  }) {
+    final validEmail = _validatedEmail(email);
+    return _auth.signInWithEmailAndPassword(
+      email: validEmail,
       password: password,
     );
-    return credential;
-  }
-
-  Future<void> sendPasswordReset(String email) {
-    return _auth.sendPasswordResetEmail(email: email.trim());
   }
 
   Future<void> sendEmailVerification() async {
     final user = _auth.currentUser;
-    if (user != null && !user.emailVerified) {
+    if (user == null) {
+      throw StateError('No signed-in user found.');
+    }
+    if (!user.emailVerified) {
       await user.sendEmailVerification();
     }
   }
 
-  Future<bool> reloadAndCheckEmailVerified() async {
+  Future<bool> checkEmailVerified() async {
     final user = _auth.currentUser;
     if (user == null) return false;
     await user.reload();
     return _auth.currentUser?.emailVerified ?? false;
   }
 
-  Future<void> signOut() async {
-    await _auth.signOut();
+  Future<void> sendPasswordResetEmail(String email) {
+    final validEmail = _validatedEmail(email);
+    return _auth.sendPasswordResetEmail(email: validEmail);
   }
 
-  String friendlyError(Object error) {
-    if (error is FirebaseAuthException) {
-      switch (error.code) {
-        case 'user-not-found':
-          return 'No account found for this email.';
-        case 'wrong-password':
-        case 'invalid-credential':
-          return 'Incorrect email or password.';
-        case 'email-already-in-use':
-          return 'An account already exists with this email.';
-        case 'weak-password':
-          return 'Please use a stronger password (at least 8 characters).';
-        case 'invalid-email':
-          return 'Please enter a valid email address.';
-        case 'too-many-requests':
-          return 'Too many attempts. Please try again later.';
-        case 'network-request-failed':
-          return 'Network error. Please check your internet connection.';
-        case 'operation-not-allowed':
-          return 'Email/Password sign-in is not enabled in Firebase Console yet.';
-        default:
-          return error.message ?? 'Authentication failed. Please try again.';
-      }
+  /// Sends a verification link to [newEmail] before updating the user's
+  /// Firebase Auth email address (safer than direct overwrite).
+  Future<void> requestEmailChange(String newEmail) async {
+    final validEmail = _validatedEmail(newEmail);
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw StateError('No signed-in user found.');
     }
-    return error.toString();
+    await user.verifyBeforeUpdateEmail(validEmail);
+  }
+
+  Future<void> signOut() {
+    return _auth.signOut();
+  }
+
+  Future<void> reauthenticate({
+    required String email,
+    required String password,
+  }) async {
+    final validEmail = _validatedEmail(email);
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw StateError('No signed-in user found.');
+    }
+    final credential = EmailAuthProvider.credential(
+      email: validEmail,
+      password: password,
+    );
+    await user.reauthenticateWithCredential(credential);
+  }
+
+  Future<void> deleteCurrentAccount({
+    required String email,
+    required String password,
+    bool alreadyReauthenticated = false,
+  }) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw StateError('No signed-in user found.');
+    }
+    if (!alreadyReauthenticated) {
+      await reauthenticate(email: email, password: password);
+    }
+    await user.delete();
   }
 }

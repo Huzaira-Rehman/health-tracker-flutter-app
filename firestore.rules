@@ -2,31 +2,312 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    function isSignedIn() {
-      return request.auth != null;
+    // Only authenticated users can access their own path.
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
     }
 
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+    // Allows omitting `uid` on merge-writes while blocking any mismatched `uid`.
+    function hasValidOwnerField(uid) {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == uid;
     }
 
-    // User profile & all personal health subcollections
-    match /users/{userId} {
-      allow read, write: if isOwner(userId);
+    // Requires an explicit matching `uid` field on document creation.
+    function hasRequiredUid(uid) {
+      return 'uid' in request.resource.data
+        && request.resource.data.uid == uid;
+    }
 
-      match /{document=**} {
-        allow read, write: if isOwner(userId);
+    // Safely handles legacy documents missing `uid`, allows backfilling own `uid`,
+    // blocks spoofing, blocks deleting `uid`, and prevents changing an existing `uid`.
+    function ownerUnchanged(uid) {
+      return (!('uid' in resource.data) && hasValidOwnerField(uid))
+        || (('uid' in resource.data)
+            && ('uid' in request.resource.data)
+            && request.resource.data.uid == resource.data.uid
+            && request.resource.data.uid == uid);
+    }
+
+    function isNumber(value) {
+      return value is int || value is float;
+    }
+
+    function isNonNegativeNumber(value) {
+      return isNumber(value) && value >= 0;
+    }
+
+    function isDateKey(value) {
+      return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidVitalType(type) {
+      return type in [
+        'heart_rate',
+        'blood_pressure',
+        'blood_glucose',
+        'blood_oxygen',
+        'body_temperature',
+        'weight'
+      ];
+    }
+
+    // User profile, onboarding fields, goals, and settings.
+    // Merge-writes in UserService may omit `uid`.
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid) && hasValidOwnerField(uid);
+      allow update: if isOwner(uid) && ownerUnchanged(uid);
+
+      // Private emergency health card (fixed document ID: `current`).
+      match /emergency_card/{cardId} {
+        allow read, delete: if isOwner(uid) && cardId == 'current';
+        allow create: if isOwner(uid)
+          && cardId == 'current'
+          && hasRequiredUid(uid);
+        allow update: if isOwner(uid)
+          && cardId == 'current'
+          && ownerUnchanged(uid);
+      }
+
+      // Daily step logs.
+      match /steps/{recordId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && hasRequiredUid(uid)
+          && 'steps' in request.resource.data
+          && request.resource.data.steps is int
+          && request.resource.data.steps > 0
+          && request.resource.data.steps <= 200000
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+        allow update: if isOwner(uid)
+          && ownerUnchanged(uid)
+          && 'steps' in request.resource.data
+          && request.resource.data.steps is int
+          && request.resource.data.steps > 0
+          && request.resource.data.steps <= 200000
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+      }
+
+      // Completed workout sessions.
+      match /workouts/{workoutId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && hasRequiredUid(uid)
+          && 'title' in request.resource.data
+          && request.resource.data.title is string
+          && 'durationMinutes' in request.resource.data
+          && isNonNegativeNumber(request.resource.data.durationMinutes)
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+        allow update: if isOwner(uid)
+          && ownerUnchanged(uid)
+          && 'title' in request.resource.data
+          && request.resource.data.title is string
+          && 'durationMinutes' in request.resource.data
+          && isNonNegativeNumber(request.resource.data.durationMinutes)
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+      }
+
+      // Food diary entries.
+      match /food_entries/{entryId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && hasRequiredUid(uid)
+          && 'name' in request.resource.data
+          && request.resource.data.name is string
+          && 'calories' in request.resource.data
+          && isNonNegativeNumber(request.resource.data.calories)
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+        allow update: if isOwner(uid)
+          && ownerUnchanged(uid)
+          && 'name' in request.resource.data
+          && request.resource.data.name is string
+          && 'calories' in request.resource.data
+          && isNonNegativeNumber(request.resource.data.calories)
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+      }
+
+      // Hydration records.
+      match /water_entries/{entryId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && hasRequiredUid(uid)
+          && 'amountMl' in request.resource.data
+          && request.resource.data.amountMl is int
+          && request.resource.data.amountMl > 0
+          && request.resource.data.amountMl <= 10000
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+        allow update: if isOwner(uid)
+          && ownerUnchanged(uid)
+          && 'amountMl' in request.resource.data
+          && request.resource.data.amountMl is int
+          && request.resource.data.amountMl > 0
+          && request.resource.data.amountMl <= 10000
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+      }
+
+      // Sleep records (doc ID is `YYYY-MM-DD`).
+      match /sleep_records/{sleepId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && isDateKey(sleepId)
+          && hasRequiredUid(uid)
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey)
+          && request.resource.data.dateKey == sleepId
+          && 'durationHours' in request.resource.data
+          && isNumber(request.resource.data.durationHours)
+          && request.resource.data.durationHours > 0
+          && request.resource.data.durationHours <= 24;
+        allow update: if isOwner(uid)
+          && isDateKey(sleepId)
+          && ownerUnchanged(uid)
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey)
+          && request.resource.data.dateKey == sleepId
+          && 'durationHours' in request.resource.data
+          && isNumber(request.resource.data.durationHours)
+          && request.resource.data.durationHours > 0
+          && request.resource.data.durationHours <= 24;
+      }
+
+      // Vitals (restricted to the 6 VitalType values in health_records.dart).
+      match /vitals/{vitalId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && hasRequiredUid(uid)
+          && 'type' in request.resource.data
+          && isValidVitalType(request.resource.data.type)
+          && 'value' in request.resource.data
+          && isNumber(request.resource.data.value)
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+        allow update: if isOwner(uid)
+          && ownerUnchanged(uid)
+          && 'type' in request.resource.data
+          && isValidVitalType(request.resource.data.type)
+          && 'value' in request.resource.data
+          && isNumber(request.resource.data.value)
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+      }
+
+      // Medicines & daily dose tracking (`takenDates` uses arrayUnion/arrayRemove).
+      match /medicines/{medicineId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && hasRequiredUid(uid)
+          && 'name' in request.resource.data
+          && request.resource.data.name is string
+          && (!('dosage' in request.resource.data) || request.resource.data.dosage is string)
+          && (!('takenDates' in request.resource.data) || request.resource.data.takenDates is list)
+          && (!('active' in request.resource.data) || request.resource.data.active is bool);
+        allow update: if isOwner(uid)
+          && ownerUnchanged(uid)
+          && 'name' in request.resource.data
+          && request.resource.data.name is string
+          && (!('dosage' in request.resource.data) || request.resource.data.dosage is string)
+          && (!('takenDates' in request.resource.data) || request.resource.data.takenDates is list)
+          && (!('active' in request.resource.data) || request.resource.data.active is bool);
+      }
+
+      // Mood check-ins (doc ID is `YYYY-MM-DD`).
+      match /mood_records/{moodId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && isDateKey(moodId)
+          && hasRequiredUid(uid)
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey)
+          && request.resource.data.dateKey == moodId
+          && 'moodValue' in request.resource.data
+          && request.resource.data.moodValue is int
+          && request.resource.data.moodValue >= 1
+          && request.resource.data.moodValue <= 5;
+        allow update: if isOwner(uid)
+          && isDateKey(moodId)
+          && ownerUnchanged(uid)
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey)
+          && request.resource.data.dateKey == moodId
+          && 'moodValue' in request.resource.data
+          && request.resource.data.moodValue is int
+          && request.resource.data.moodValue >= 1
+          && request.resource.data.moodValue <= 5;
+      }
+
+      // Symptom records.
+      match /symptom_records/{symptomId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && hasRequiredUid(uid)
+          && 'symptom' in request.resource.data
+          && request.resource.data.symptom is string
+          && 'severity' in request.resource.data
+          && request.resource.data.severity is int
+          && request.resource.data.severity >= 1
+          && request.resource.data.severity <= 5
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+        allow update: if isOwner(uid)
+          && ownerUnchanged(uid)
+          && 'symptom' in request.resource.data
+          && request.resource.data.symptom is string
+          && 'severity' in request.resource.data
+          && request.resource.data.severity is int
+          && request.resource.data.severity >= 1
+          && request.resource.data.severity <= 5
+          && 'dateKey' in request.resource.data
+          && isDateKey(request.resource.data.dateKey);
+      }
+
+      // In-app notifications (supports batched mark-read and clear-all).
+      match /notifications/{notificationId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && hasRequiredUid(uid)
+          && 'title' in request.resource.data
+          && request.resource.data.title is string
+          && 'message' in request.resource.data
+          && request.resource.data.message is string
+          && 'unread' in request.resource.data
+          && request.resource.data.unread is bool;
+        allow update: if isOwner(uid)
+          && ownerUnchanged(uid)
+          && 'unread' in request.resource.data
+          && request.resource.data.unread is bool
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unread', 'uid']);
+      }
+
+      // AI food analysis history (owner-only; never stores raw image bytes).
+      match /food_analysis_history/{historyId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && hasRequiredUid(uid)
+          && 'itemCount' in request.resource.data
+          && request.resource.data.itemCount is int
+          && request.resource.data.itemCount >= 0
+          && (!('totalCalories' in request.resource.data) || isNonNegativeNumber(request.resource.data.totalCalories))
+          && (!('itemNames' in request.resource.data) || request.resource.data.itemNames is list)
+          && (!('isUncertain' in request.resource.data) || request.resource.data.isUncertain is bool);
+        allow update: if false;
       }
     }
 
-    // Public read-only workout catalog
-    match /workout_catalog/{workoutId} {
-      allow read: if isSignedIn();
-      allow write: if false;
+    // Server-only hashed Email OTP documents (Admin SDK ONLY; zero client access).
+    match /email_otps/{uid} {
+      allow read, write: if false;
     }
 
-    // Deny everything else by default
+    // Default deny for everything else (no public access).
     match /{document=**} {
       allow read, write: if false;
     }

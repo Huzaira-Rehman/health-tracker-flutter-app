@@ -1,6 +1,11 @@
 
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../utils/date_utils.dart';
+import '../utils/unit_converter.dart';
+import '../utils/app_themes.dart';
 
 class HomeDashboardScreen extends StatefulWidget {
   final VoidCallback onOpenSteps;
@@ -30,11 +35,11 @@ class HomeDashboardScreen extends StatefulWidget {
 class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     with TickerProviderStateMixin {
   static const Color orange = Color(0xFFFF663B);
-  static const Color navy = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
-  static const Color background = Color(0xFFFFFAF7);
-  static const Color peach = Color(0xFFFFE6DA);
-  static const Color border = Color(0xFFF3E5DE);
+  static Color get navy => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFFFFAF7));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFE6DA));
+  static Color get border => AppColors.dynamicDivider(const Color(0xFFF3E5DE));
 
   late final AnimationController _introController;
   late final AnimationController _pulseController;
@@ -176,7 +181,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   Flexible(
                     child: Text(
                       _greeting,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: navy,
                         fontSize: 24,
                         fontWeight: FontWeight.w700,
@@ -195,7 +200,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               const SizedBox(height: 6),
               Text(
                 _today,
-                style: const TextStyle(
+                style: TextStyle(
                   color: muted,
                   fontSize: 12,
                 ),
@@ -204,7 +209,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           ),
         ),
         Material(
-          color: Colors.white,
+          color: AppColors.dynamicCard,
           shape: const CircleBorder(),
           child: InkWell(
             onTap: widget.onOpenNotifications,
@@ -216,7 +221,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 shape: BoxShape.circle,
                 border: Border.all(color: border),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.notifications_none_rounded,
                 color: navy,
                 size: 24,
@@ -316,12 +321,14 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           AnimatedBuilder(
             animation: _introController,
             builder: (context, child) {
+              final score = HealthRepository.instance.todayWellnessScore;
+              final progress = (score / 100.0).clamp(0.0, 1.0);
               return SizedBox(
                 width: 122,
                 height: 122,
                 child: CustomPaint(
                   painter: _WellnessRingPainter(
-                    progress: 0.82 *
+                    progress: progress *
                         Curves.easeOutCubic.transform(
                           _introController.value,
                         ),
@@ -333,7 +340,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '${(82 * _introController.value).round()}',
+                          '${(score * _introController.value).round()}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 31,
@@ -368,7 +375,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             color: navy,
             fontSize: 19,
             fontWeight: FontWeight.w700,
@@ -378,7 +385,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         const SizedBox(height: 5),
         Text(
           subtitle,
-          style: const TextStyle(
+          style: TextStyle(
             color: muted,
             fontSize: 11,
           ),
@@ -416,7 +423,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               const SizedBox(height: 6),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   color: navy,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -426,7 +433,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               Text(
                 value,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   color: navy,
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
@@ -465,6 +472,22 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 _pulseController,
               ]),
               builder: (context, child) {
+                final repo = HealthRepository.instance;
+                final waterText = UnitConverter.formatWater(
+                  repo.todayWaterMl,
+                  imperial: AppPreferencesController.instance.isImperial,
+                );
+                final sleepHours = repo.todaySleepHours > 0
+                    ? repo.todaySleepHours
+                    : (repo.latestSleep?.durationHours ?? 0.0);
+                final sleepText = sleepHours > 0
+                    ? HealthDateUtils.formatDurationHours(sleepHours)
+                    : '0h 00m';
+                final stepsText =
+                    HealthDateUtils.formatCommaNumber(repo.todaySteps);
+                final caloriesText = HealthDateUtils.formatCommaNumber(
+                  repo.todayCaloriesConsumed,
+                );
                 final double pulse =
                     1.0 + _pulseController.value * 0.025;
 
@@ -480,9 +503,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         scale: _scaleAnimation.value,
                         child: _cloverLeaf(
                           title: 'Water',
-                          value: '1.5 L',
+                          value: waterText,
                           icon: Icons.water_drop_rounded,
-                          color: const Color(0xFFFFE6DA),
+                          color: AppColors.dynamicPeach(const Color(0xFFFFE6DA)),
                           iconColor: const Color(0xFFE76D45),
                           borderRadius: const BorderRadius.only(
                             topLeft: Radius.circular(65),
@@ -503,7 +526,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         scale: _scaleAnimation.value,
                         child: _cloverLeaf(
                           title: 'Sleep',
-                          value: '7h 30m',
+                          value: sleepText,
                           icon: Icons.nightlight_round,
                           color: const Color(0xFFFFF0E7),
                           iconColor: const Color(0xFFB96A50),
@@ -526,7 +549,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         scale: _scaleAnimation.value,
                         child: _cloverLeaf(
                           title: 'Steps',
-                          value: '7,800',
+                          value: stepsText,
                           icon: Icons.directions_walk_rounded,
                           color: const Color(0xFFFFDCCB),
                           iconColor: const Color(0xFFDA754F),
@@ -549,7 +572,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         scale: _scaleAnimation.value,
                         child: _cloverLeaf(
                           title: 'Calories',
-                          value: '1,110',
+                          value: caloriesText,
                           icon: Icons.local_fire_department_rounded,
                           color: const Color(0xFFFFCDB7),
                           iconColor: orange,
@@ -572,7 +595,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           color: orange,
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: Colors.white,
+                            color: AppColors.dynamicCard,
                             width: 5,
                           ),
                           boxShadow: [
@@ -612,7 +635,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         15,
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: border),
       ),
@@ -628,7 +651,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Four steps to a healthier you',
             style: TextStyle(
               color: muted,
@@ -638,7 +661,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
           const SizedBox(height: 12),
           _clover(),
           const SizedBox(height: 5),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
@@ -670,7 +693,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     required VoidCallback onTap,
   }) {
     return Material(
-      color: Colors.white,
+      color: AppColors.dynamicCard,
       borderRadius: BorderRadius.circular(17),
       child: InkWell(
         onTap: onTap,
@@ -703,7 +726,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: navy,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
@@ -712,7 +735,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                     const SizedBox(height: 5),
                     Text(
                       subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: muted,
                         fontSize: 10,
                       ),
@@ -759,7 +782,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 ),
               ),
               const SizedBox(width: 15),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -848,7 +871,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               children: [
                 Text(
                   tip['title']!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: navy,
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -857,7 +880,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                 const SizedBox(height: 7),
                 Text(
                   tip['description']!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: muted,
                     fontSize: 11,
                     height: 1.6,
@@ -873,106 +896,111 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: FadeTransition(
-        opacity: _fadeAnimation,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            18,
-            18,
-            18,
-            30,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 550,
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        return ColoredBox(
+          color: background,
+          child: FadeTransition(
+            opacity: _fadeAnimation,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                18,
+                18,
+                18,
+                30,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _header(),
-                  const SizedBox(height: 23),
-                  _wellnessCard(),
-                  const SizedBox(height: 27),
-                  _sectionHeading(
-                    'Your Daily Bloom',
-                    'A beautiful view of your daily essentials',
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 550,
                   ),
-                  const SizedBox(height: 14),
-                  _bloomCard(),
-                  const SizedBox(height: 26),
-                  _sectionHeading(
-                    'Your next healthy move',
-                    'Small actions make a difference',
-                  ),
-                  const SizedBox(height: 14),
-                  _quickAction(
-                    title: 'Track your activity',
-                    subtitle:
-                    'Explore steps and daily movement',
-                    icon: Icons.directions_walk_rounded,
-                    tint: peach,
-                    accent: const Color(0xFFE57750),
-                    onTap: widget.onOpenSteps,
-                  ),
-                  const SizedBox(height: 11),
-                  _quickAction(
-                    title: 'Log your water',
-                    subtitle:
-                    'Keep up with your hydration',
-                    icon: Icons.water_drop_outlined,
-                    tint: const Color(0xFFFFEDE5),
-                    accent: const Color(0xFFE76D45),
-                    onTap: widget.onOpenWater,
-                  ),
-                  const SizedBox(height: 23),
-                  _heartRateCard(),
-                  const SizedBox(height: 25),
-                  _sectionHeading(
-                    'Wellness inspiration',
-                    'A simple reminder for today',
-                  ),
-                  const SizedBox(height: 13),
-                  _healthyTipCard(),
-                  const SizedBox(height: 25),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        widget.onSelectTab(1);
-                      },
-                      icon: const Icon(
-                        Icons.grid_view_rounded,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _header(),
+                      const SizedBox(height: 23),
+                      _wellnessCard(),
+                      const SizedBox(height: 27),
+                      _sectionHeading(
+                        'Your Daily Bloom',
+                        'A beautiful view of your daily essentials',
                       ),
-                      label: const Text(
-                        'Explore All Health Trackers',
+                      const SizedBox(height: 14),
+                      _bloomCard(),
+                      const SizedBox(height: 26),
+                      _sectionHeading(
+                        'Your next healthy move',
+                        'Small actions make a difference',
                       ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: orange,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 17,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                          BorderRadius.circular(15),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
+                      const SizedBox(height: 14),
+                      _quickAction(
+                        title: 'Track your activity',
+                        subtitle:
+                        'Explore steps and daily movement',
+                        icon: Icons.directions_walk_rounded,
+                        tint: peach,
+                        accent: const Color(0xFFE57750),
+                        onTap: widget.onOpenSteps,
+                      ),
+                      const SizedBox(height: 11),
+                      _quickAction(
+                        title: 'Log your water',
+                        subtitle:
+                        'Keep up with your hydration',
+                        icon: Icons.water_drop_outlined,
+                        tint: const Color(0xFFFFEDE5),
+                        accent: const Color(0xFFE76D45),
+                        onTap: widget.onOpenWater,
+                      ),
+                      const SizedBox(height: 23),
+                      _heartRateCard(),
+                      const SizedBox(height: 25),
+                      _sectionHeading(
+                        'Wellness inspiration',
+                        'A simple reminder for today',
+                      ),
+                      const SizedBox(height: 13),
+                      _healthyTipCard(),
+                      const SizedBox(height: 25),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            widget.onSelectTab(1);
+                          },
+                          icon: const Icon(
+                            Icons.grid_view_rounded,
+                          ),
+                          label: const Text(
+                            'Explore All Health Trackers',
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: orange,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 17,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                              BorderRadius.circular(15),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

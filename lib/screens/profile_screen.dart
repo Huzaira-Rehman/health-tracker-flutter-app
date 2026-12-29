@@ -1,5 +1,13 @@
 
 import 'package:flutter/material.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/auth_repository.dart';
+import '../repositories/health_repository.dart';
+import '../utils/app_themes.dart';
+import '../utils/error_messages.dart';
+import '../utils/unit_converter.dart';
+import '../utils/validators.dart';
+import '../widgets/email_typo_banner.dart';
 
 class ProfileScreen extends StatefulWidget {
   final VoidCallback? onBack;
@@ -27,22 +35,47 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color grey = Color(0xFF84909D);
-  static const Color bg = Color(0xFFF7F8FA);
-  static const Color peach = Color(0xFFFFF2ED);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get grey => AppColors.dynamicMuted(const Color(0xFF84909D));
+  static Color get bg => AppColors.dynamicBackground(const Color(0xFFF7F8FA));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF2ED));
 
-  String name = 'Sarah Ahmed';
-  String email = 'sarah@example.com';
-  String age = '22';
-  String height = '165';
-  String weight = '62';
+  String get name {
+    final profileName = HealthRepository.instance.profile?.fullName.trim() ?? '';
+    if (profileName.isNotEmpty) return profileName;
+    final display = AuthRepository.instance.currentUser?.displayName?.trim() ?? '';
+    if (display.isNotEmpty) return display;
+    return 'Health Tracker User';
+  }
+
+  String get email {
+    final profileEmail = HealthRepository.instance.profile?.email.trim() ?? '';
+    if (profileEmail.isNotEmpty) return profileEmail;
+    return AuthRepository.instance.currentUser?.email ?? '';
+  }
+
+  String get age {
+    final a = HealthRepository.instance.profile?.age;
+    return a != null && a > 0 ? a.toString() : '--';
+  }
+
+  String get height {
+    final h = HealthRepository.instance.profile?.heightCm;
+    if (h == null || h <= 0) return '--';
+    return h.toStringAsFixed(h == h.roundToDouble() ? 0 : 1);
+  }
+
+  String get weight {
+    final w = HealthRepository.instance.latestWeightKg;
+    if (w == null || w <= 0) return '--';
+    return w.toStringAsFixed(w == w.roundToDouble() ? 0 : 1);
+  }
 
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+'));
 
     if (parts.isEmpty || parts.first.isEmpty) {
-      return 'SA';
+      return 'HT';
     }
 
     if (parts.length == 1) {
@@ -53,21 +86,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   String get bmi {
-    final h = double.tryParse(height);
-    final w = double.tryParse(weight);
-
-    if (h == null || w == null || h <= 0 || w <= 0) {
-      return '--';
-    }
-
-    return (w / ((h / 100) * (h / 100))).toStringAsFixed(1);
+    final value = HealthRepository.instance.latestBmi;
+    if (value == null) return '--';
+    return value.toStringAsFixed(1);
   }
 
-  void showMessage(String message) {
+  void showMessage(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: orange,
+        backgroundColor: isError ? Colors.red.shade700 : orange,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -86,26 +114,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       builder: (context) {
         return _EditProfileSheet(
-          name: name,
+          name: name == 'Health Tracker User' ? '' : name,
           email: email,
-          age: age,
-          height: height,
-          weight: weight,
+          age: age == '--' ? '' : age,
+          height: height == '--' ? '' : height,
+          weight: weight == '--' ? '' : weight,
         );
       },
     );
 
     if (!mounted || result == null) return;
 
-    setState(() {
-      name = result.name;
-      email = result.email;
-      age = result.age;
-      height = result.height;
-      weight = result.weight;
-    });
-
-    showMessage('Profile updated successfully!');
+    try {
+      await HealthRepository.instance.updateProfile(
+        fullName: result.name,
+        age: int.tryParse(result.age),
+        heightCm: double.tryParse(result.height),
+        weightKg: double.tryParse(result.weight),
+      );
+      final currentEmail = email.trim();
+      final requestedEmail = result.email.trim();
+      if (requestedEmail.isNotEmpty &&
+          requestedEmail.toLowerCase() != currentEmail.toLowerCase()) {
+        await AuthRepository.instance.requestEmailChange(requestedEmail);
+        if (!mounted) return;
+        showMessage(
+          'Profile saved! Firebase accepted a verification-link request for $requestedEmail. This does not guarantee mailbox delivery—please check your inbox and spam folder to complete the change.',
+        );
+        return;
+      }
+      if (!mounted) return;
+      showMessage('Profile updated successfully!');
+    } catch (error) {
+      if (!mounted) return;
+      showMessage(ErrorMessages.fromAuth(error), isError: true);
+    }
   }
 
   Widget header() {
@@ -130,10 +173,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.dynamicCard,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.chevron_left_rounded,
                 color: dark,
                 size: 23,
@@ -141,7 +184,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(width: 11),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -174,29 +217,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.dynamicCard,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.notifications_none_rounded,
                     size: 21,
                     color: dark,
                   ),
-                  Positioned(
-                    right: 9,
-                    top: 8,
-                    child: Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: orange,
-                        shape: BoxShape.circle,
+                  if (HealthRepository.instance.unreadNotificationCount > 0)
+                    Positioned(
+                      right: 9,
+                      top: 8,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          color: orange,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -226,7 +270,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           child: Text(
             initials,
-            style: const TextStyle(
+            style: TextStyle(
               color: dark,
               fontSize: 25,
               fontWeight: FontWeight.w600,
@@ -238,7 +282,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Text(
           name,
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             color: dark,
             fontSize: 22,
             fontWeight: FontWeight.w800,
@@ -248,7 +292,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Text(
           email,
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             color: grey,
             fontSize: 12,
           ),
@@ -291,7 +335,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             value,
             maxLines: 1,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w800,
               color: dark,
@@ -301,7 +345,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Text(
             label,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
               color: grey,
             ),
@@ -315,30 +359,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Container(
       width: 1,
       height: 31,
-      color: const Color(0xFFEDF0F2),
+      color: AppColors.dynamicDivider(const Color(0xFFEDF0F2)),
     );
   }
 
   Widget healthStats() {
+    final imperial = AppPreferencesController.instance.isImperial;
+    final rawHeight = HealthRepository.instance.profile?.heightCm;
+    final rawWeight = HealthRepository.instance.latestWeightKg;
+    final heightDisplay = (rawHeight == null || rawHeight <= 0)
+        ? '--'
+        : (imperial
+            ? "${UnitConverter.cmToFeetInches(rawHeight).feet}'${UnitConverter.cmToFeetInches(rawHeight).inches}\""
+            : rawHeight.toStringAsFixed(
+                rawHeight == rawHeight.roundToDouble() ? 0 : 1,
+              ));
+    final weightDisplay = (rawWeight == null || rawWeight <= 0)
+        ? '--'
+        : UnitConverter.formatWeightValue(rawWeight, imperial: imperial);
+
     return Container(
       padding: const EdgeInsets.symmetric(
         vertical: 17,
         horizontal: 5,
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card(context),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: const Color(0xFFEDF0F2),
+          color: AppColors.divider(context),
         ),
       ),
       child: Row(
         children: [
           statItem(age, 'Age'),
           divider(),
-          statItem(height, 'cm'),
+          statItem(heightDisplay, imperial ? 'ft/in' : 'cm'),
           divider(),
-          statItem(weight, 'kg'),
+          statItem(weightDisplay, UnitConverter.weightUnit(imperial: imperial)),
           divider(),
           statItem(bmi, 'BMI'),
         ],
@@ -381,14 +439,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Expanded(
                     child: Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: dark,
                       ),
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     size: 21,
                     color: dark,
@@ -413,10 +471,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget accountSection() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
-          color: const Color(0xFFEEF0F2),
+          color: AppColors.dynamicDivider(const Color(0xFFEEF0F2)),
         ),
       ),
       child: ClipRRect(
@@ -458,45 +516,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: bg,
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 15, 18, 25),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: 500,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  header(),
-                  const SizedBox(height: 22),
-                  Center(
-                    child: profileDetails(),
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        return ColoredBox(
+          color: bg,
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 15, 18, 25),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 500,
                   ),
-                  const SizedBox(height: 23),
-                  healthStats(),
-                  const SizedBox(height: 26),
-                  const Text(
-                    'Your account',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: dark,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      header(),
+                      const SizedBox(height: 22),
+                      Center(
+                        child: profileDetails(),
+                      ),
+                      const SizedBox(height: 23),
+                      healthStats(),
+                      const SizedBox(height: 26),
+                      Text(
+                        'Your account',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: dark,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      accountSection(),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  accountSection(),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -539,9 +602,9 @@ class _EditProfileSheet extends StatefulWidget {
 
 class _EditProfileSheetState extends State<_EditProfileSheet> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color grey = Color(0xFF84909D);
-  static const Color bg = Color(0xFFF7F8FA);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get grey => AppColors.dynamicMuted(const Color(0xFF84909D));
+  static Color get bg => AppColors.dynamicBackground(const Color(0xFFF7F8FA));
 
   late final TextEditingController nameController;
   late final TextEditingController emailController;
@@ -586,7 +649,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
         textInputAction: TextInputAction.next,
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: const TextStyle(color: grey),
+          labelStyle: TextStyle(color: grey),
           filled: true,
           fillColor: bg,
           contentPadding: const EdgeInsets.symmetric(
@@ -602,15 +665,15 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
     );
   }
 
-  void saveProfile() {
+  Future<void> saveProfile() async {
     final newName = nameController.text.trim();
-    final newEmail = emailController.text.trim();
+    final rawEmail = emailController.text.trim();
+    final emailError = Validators.email(rawEmail);
     final newAge = int.tryParse(ageController.text.trim());
     final newHeight = double.tryParse(heightController.text.trim());
     final newWeight = double.tryParse(weightController.text.trim());
 
     if (newName.isEmpty ||
-        !newEmail.contains('@') ||
         newAge == null ||
         newAge <= 0 ||
         newHeight == null ||
@@ -626,6 +689,29 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
       return;
     }
 
+    if (emailError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(emailError),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+      return;
+    }
+
+    var newEmail = rawEmail;
+    final typo = Validators.detectEmailDomainTypo(newEmail);
+    if (typo != null) {
+      final chosen = await confirmEmailTypoDialog(
+        context,
+        typedEmail: newEmail,
+        suggestion: typo,
+      );
+      if (chosen == null || !mounted) return;
+      newEmail = chosen;
+    }
+
+    if (!mounted) return;
     Navigator.of(context).pop(
       _ProfileData(
         name: newName,
@@ -666,7 +752,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Edit Profile',
               style: TextStyle(
                 fontSize: 21,
@@ -675,7 +761,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Update your personal health information.',
               style: TextStyle(
                 fontSize: 12,

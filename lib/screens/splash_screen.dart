@@ -1,14 +1,20 @@
 
 import 'package:flutter/material.dart';
+import '../repositories/auth_repository.dart';
+import '../repositories/health_repository.dart';
+import '../services/firebase_bootstrap.dart';
+import 'main_navigation_screen.dart';
+import 'otp_verification_screen.dart';
 import 'welcome_screen.dart';
+import '../utils/app_themes.dart';
 
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
-  static const Color background = Color(0xFFFFF4EF);
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFFFF4EF));
   static const Color primary = Color(0xFFFF6938);
-  static const Color darkText = Color(0xFF263344);
-  static const Color secondaryText = Color(0xFF687587);
+  static Color get darkText => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get secondaryText => AppColors.dynamicMuted(const Color(0xFF687587));
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +43,7 @@ class SplashScreen extends StatelessWidget {
                               width: 110,
                               height: 110,
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: AppColors.dynamicCard,
                                 borderRadius: BorderRadius.circular(28),
                                 boxShadow: [
                                   BoxShadow(
@@ -49,14 +55,14 @@ class SplashScreen extends StatelessWidget {
                                   ),
                                 ],
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.favorite_border_rounded,
                                 size: 59,
                                 color: darkText,
                               ),
                             ),
                             const SizedBox(height: 18),
-                            const Text(
+                            Text(
                               'HEALTH',
                               textAlign: TextAlign.center,
                               style: TextStyle(
@@ -68,7 +74,7 @@ class SplashScreen extends StatelessWidget {
                                 height: 1.2,
                               ),
                             ),
-                            const Text(
+                            Text(
                               'TRACKER',
                               textAlign: TextAlign.center,
                               style: TextStyle(
@@ -81,7 +87,7 @@ class SplashScreen extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 10),
-                            const Text(
+                            Text(
                               'Live well, in your own rhythm.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
@@ -103,13 +109,41 @@ class SplashScreen extends StatelessWidget {
                           height: 45,
                           child: ElevatedButton(
                             onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) =>
-                                  const WelcomeScreen(),
-                                ),
-                              );
+                              final user = FirebaseBootstrap.isInitialized
+                                  ? AuthRepository.instance.currentUser
+                                  : null;
+                              if (user != null) {
+                                HealthRepository.instance.bindUser(user.uid);
+                                if (!user.emailVerified) {
+                                  Navigator.pushReplacement(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) =>
+                                          OTPVerificationScreen(
+                                        email: user.email ?? '',
+                                        startCooldown: false,
+                                        verificationEmailSent: false,
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                Navigator.pushReplacement(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        const MainNavigationScreen(),
+                                  ),
+                                );
+                              } else {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        const WelcomeScreen(),
+                                  ),
+                                );
+                              }
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: primary,

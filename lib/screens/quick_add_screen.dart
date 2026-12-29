@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import '../utils/app_themes.dart';
 
 class QuickAddScreen extends StatelessWidget {
   final VoidCallback onBack;
@@ -12,6 +13,9 @@ class QuickAddScreen extends StatelessWidget {
   final VoidCallback onOpenBloodPressure;
   final VoidCallback onOpenMedicine;
   final VoidCallback onOpenMood;
+  final VoidCallback? onOpenWeight;
+  final VoidCallback? onOpenNotifications;
+  final VoidCallback? onOpenConnectedDevices;
 
   const QuickAddScreen({
     super.key,
@@ -25,12 +29,15 @@ class QuickAddScreen extends StatelessWidget {
     required this.onOpenBloodPressure,
     required this.onOpenMedicine,
     required this.onOpenMood,
+    this.onOpenWeight,
+    this.onOpenNotifications,
+    this.onOpenConnectedDevices,
   });
 
   static const Color orange = Color(0xFFFF6538);
-  static const Color dark = Color(0xFF263344);
-  static const Color muted = Color(0xFF7B8798);
-  static const Color background = Color(0xFFF5F6F8);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7B8798));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF5F6F8));
 
   Widget _quickTile(
       IconData icon,
@@ -45,10 +52,10 @@ class QuickAddScreen extends StatelessWidget {
           height: 75,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.dynamicCard,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: const Color(0xFFF0F1F3),
+              color: AppColors.dynamicDivider(const Color(0xFFF0F1F3)),
             ),
           ),
           child: Row(
@@ -57,7 +64,7 @@ class QuickAddScreen extends StatelessWidget {
                 width: 33,
                 height: 33,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF1EA),
+                  color: AppColors.dynamicPeach(const Color(0xFFFFF1EA)),
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(
@@ -70,14 +77,14 @@ class QuickAddScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: dark,
                   ),
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 size: 18,
                 color: muted,
@@ -107,10 +114,10 @@ class QuickAddScreen extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.dynamicCard,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.arrow_back_ios_new_rounded,
                       size: 17,
                       color: dark,
@@ -118,7 +125,7 @@ class QuickAddScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -143,22 +150,26 @@ class QuickAddScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.notifications_none_rounded,
-                    color: dark,
+                InkWell(
+                  onTap: onOpenNotifications,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.dynamicCard,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      color: dark,
+                    ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 24),
-            const Text(
+            Text(
               'What would you like to record? Most entries take less than a minute.',
               style: TextStyle(
                 fontSize: 12,
@@ -194,6 +205,7 @@ class QuickAddScreen extends StatelessWidget {
                 _quickTile(
                   Icons.monitor_weight_outlined,
                   'Weight',
+                  onTap: onOpenWeight,
                 ),
               ],
             ),
@@ -246,58 +258,62 @@ class QuickAddScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 19),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF8F4),
-                borderRadius: BorderRadius.circular(17),
-                border: Border.all(
-                  color: const Color(0xFFFFEEE5),
+            InkWell(
+              onTap: onOpenConnectedDevices,
+              borderRadius: BorderRadius.circular(17),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF8F4),
+                  borderRadius: BorderRadius.circular(17),
+                  border: Border.all(
+                    color: AppColors.dynamicPeach(const Color(0xFFFFEEE5)),
+                  ),
                 ),
-              ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.auto_awesome_outlined,
-                    color: orange,
-                    size: 23,
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Make tracking effortless',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: dark,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Connect a wearable to sync steps, sleep, and heart rate automatically.',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: muted,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    'Connect',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_outlined,
                       color: orange,
+                      size: 23,
                     ),
-                  ),
-                ],
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Make tracking effortless',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: dark,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Use your phone step counter and GPS sensors directly — no wearable needed.',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: muted,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'Connect',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: orange,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

@@ -1,7 +1,15 @@
 
 import 'package:flutter/material.dart';
 
+import '../repositories/auth_repository.dart';
+import '../repositories/health_repository.dart';
+import '../services/food_recognition_service.dart';
+import '../services/phone_step_sensor_service.dart';
+import '../utils/app_actions.dart';
+import '../utils/app_themes.dart';
+import '../utils/error_messages.dart';
 import '../widgets/health_bottom_nav.dart';
+import 'login_screen.dart';
 
 import 'home_dashboard_screen.dart';
 import 'track_hub_screen.dart';
@@ -77,9 +85,9 @@ class MainNavigationScreen extends StatefulWidget {
 }
 
 class _MainNavigationScreenState
-    extends State<MainNavigationScreen> {
+    extends State<MainNavigationScreen> with WidgetsBindingObserver {
   static const Color orange = Color(0xFFFF663B);
-  static const Color background = Color(0xFFF6F7F9);
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
 
   late int _selectedIndex;
 
@@ -88,10 +96,34 @@ class _MainNavigationScreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     _selectedIndex = widget.initialTab == 2
         ? 0
         : widget.initialTab.clamp(0, 4).toInt();
+
+    HealthRepository.instance.ensureBound();
+    HealthRepository.instance.syncDeviceNotifications();
+    PhoneStepSensorService.instance.initialize(
+      uid: HealthRepository.instance.uid,
+    );
+    AppActions.openNotifications = _openNotifications;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      HealthRepository.instance.syncDeviceNotifications();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (AppActions.openNotifications == _openNotifications) {
+      AppActions.openNotifications = null;
+    }
+    super.dispose();
   }
 
   void _selectTab(int index) {
@@ -155,10 +187,11 @@ class _MainNavigationScreenState
     );
   }
 
-  void _openAddFoodManually() {
+  void _openAddFoodManually({String? initialMeal}) {
     _openPage(
       AddFoodManuallyScreen(
         onBack: _closePage,
+        initialMeal: initialMeal,
       ),
     );
   }
@@ -385,15 +418,53 @@ class _MainNavigationScreenState
   }
 
   void _openActiveWorkout(String workoutName) {
+    final category = workoutName == 'Outdoor Walking'
+        ? 'Walking'
+        : (workoutName == 'Morning Mobility' ? 'Mobility' : 'Strength');
+    final duration = workoutName == 'Outdoor Walking'
+        ? 30
+        : (workoutName == 'Morning Mobility' ? 18 : 28);
+
     _openPage(
       ActiveWorkoutScreen(
         workoutName: workoutName,
         onBack: _closePage,
-        onCompleteWorkout: () {
-          _closePage();
-          _showMessage(
-            '$workoutName completed successfully!',
-          );
+        onCompleteWorkout: () async {
+          try {
+            await HealthRepository.instance.saveWorkout(
+              title: workoutName,
+              category: category,
+              durationMinutes: duration,
+            );
+            if (!mounted) return;
+            _closePage();
+            _showMessage('$workoutName saved to workout history!');
+          } catch (error) {
+            if (!mounted) return;
+            _showMessage(ErrorMessages.fromFirestore(error));
+          }
+        },
+        onCompleteWorkoutWithStats: (summary) async {
+          try {
+            await HealthRepository.instance.saveWorkout(
+              title: workoutName,
+              category: category,
+              durationMinutes: summary.durationMinutes,
+              caloriesBurned: summary.estimatedCaloriesBurned,
+              notes: summary.notes,
+            );
+            if (!mounted) return;
+            _closePage();
+            final calText = summary.estimatedCaloriesBurned != null
+                ? ' (~${summary.estimatedCaloriesBurned} kcal est.)'
+                : '';
+            _showMessage(
+              '$workoutName saved (${summary.durationMinutes} min$calText)!',
+            );
+          } catch (error) {
+            if (!mounted) return;
+            _showMessage(ErrorMessages.fromFirestore(error));
+          }
         },
       ),
     );
@@ -428,9 +499,7 @@ class _MainNavigationScreenState
         ),
       );
     } else {
-      _showMessage(
-        '$workoutName detail screen coming next',
-      );
+      _openActiveWorkout(workoutName);
     }
   }
 
@@ -461,7 +530,7 @@ class _MainNavigationScreenState
     );
   }
 
-  void _handleAddToDiary() {
+  void _handleAddToDiary([String? selectedMeal]) {
     setState(() {
       if (_pageStack.isNotEmpty) {
         _pageStack.removeLast();
@@ -472,8 +541,11 @@ class _MainNavigationScreenState
       }
     });
 
+    _openAddFoodManually(initialMeal: selectedMeal);
     _showMessage(
-      'Meal added to diary (UI demo)',
+      FoodRecognitionService.isConfigured
+          ? 'Enter your meal details manually below.'
+          : 'Image analysis requires an external API. Please enter meal details manually.',
     );
   }
 
@@ -483,6 +555,7 @@ class _MainNavigationScreenState
         photoPath: photoPath,
         onBack: _closePage,
         onAddToDiary: _handleAddToDiary,
+        onAddToDiaryWithMeal: (meal) => _handleAddToDiary(meal),
       ),
     );
   }
@@ -531,6 +604,9 @@ class _MainNavigationScreenState
         onOpenBloodPressure: _openBloodPressure,
         onOpenMedicine: _openMedicineDashboard,
         onOpenMood: _openMoodTracker,
+        onOpenWeight: _openWeightTracker,
+        onOpenNotifications: _openNotifications,
+        onOpenConnectedDevices: _openConnectedDevices,
       ),
     );
   }
@@ -571,6 +647,9 @@ class _MainNavigationScreenState
   }
 
   void _openNotifications() {
+    if (_pageStack.isNotEmpty && _pageStack.last is NotificationsScreen) {
+      return;
+    }
     _openPage(
       NotificationsScreen(
         onBack: _closePage,
@@ -605,10 +684,21 @@ class _MainNavigationScreenState
         onBack: _closePage,
         onOpenNotifications: _openNotifications,
         onOpenConnectedDevices: _openConnectedDevices,
-        onLogout: () {
-          _showMessage(
-            'Logout will be connected with authentication.',
-          );
+        onLogout: () async {
+          try {
+            await AuthRepository.instance.logout();
+            if (!mounted) return;
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const LoginScreen(),
+              ),
+              (route) => false,
+            );
+          } catch (error) {
+            if (!mounted) return;
+            _showMessage(ErrorMessages.fromAuth(error));
+          }
         },
       ),
     );
@@ -690,7 +780,7 @@ class _MainNavigationScreenState
         }
       },
       child: Scaffold(
-        backgroundColor: background,
+        backgroundColor: AppColors.background(context, light: background),
         body: SafeArea(
           child: _pageStack.isNotEmpty
               ? _pageStack.last

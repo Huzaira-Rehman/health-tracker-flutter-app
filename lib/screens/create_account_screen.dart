@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
+import '../repositories/auth_repository.dart';
+import '../utils/error_messages.dart';
+import '../utils/validators.dart';
+import '../widgets/email_typo_banner.dart';
 import 'login_screen.dart';
 import 'otp_verification_screen.dart';
+import '../utils/app_themes.dart';
 
 class CreateAccountScreen extends StatefulWidget {
   const CreateAccountScreen({super.key});
@@ -18,31 +23,93 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _isLoading = false;
+  EmailTypoSuggestion? _emailTypo;
 
   static const Color orange = Color(0xFFFF6536);
-  static const Color dark = Color(0xFF182235);
-  static const Color muted = Color(0xFF65718A);
-  static const Color border = Color(0xFFE4E8EE);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF182235));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF65718A));
+  static Color get border => AppColors.dynamicDivider(const Color(0xFFE4E8EE));
+
+  @override
+  void initState() {
+    super.initState();
+    _emailController.addListener(_onEmailChanged);
+  }
+
+  void _onEmailChanged() {
+    final nextTypo = Validators.detectEmailDomainTypo(_emailController.text);
+    if (nextTypo?.suggestedEmail != _emailTypo?.suggestedEmail ||
+        nextTypo?.originalDomain != _emailTypo?.originalDomain) {
+      setState(() => _emailTypo = nextTypo);
+    }
+  }
 
   @override
   void dispose() {
+    _emailController.removeListener(_onEmailChanged);
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _createAccount() {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _createAccount() async {
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => OTPVerificationScreen(
-          email: _emailController.text.trim(),
+    var email = _emailController.text.trim();
+    final typo = Validators.detectEmailDomainTypo(email);
+    if (typo != null) {
+      final chosen = await confirmEmailTypoDialog(
+        context,
+        typedEmail: email,
+        suggestion: typo,
+      );
+      if (chosen == null || !mounted) return;
+      if (chosen != email) {
+        _emailController.text = chosen;
+        _emailController.selection = TextSelection.collapsed(
+          offset: chosen.length,
+        );
+        email = chosen;
+      }
+    }
+
+    if (Validators.email(email) != null) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      final result = await AuthRepository.instance.register(
+        fullName: _nameController.text.trim(),
+        email: email,
+        password: _passwordController.text,
+      );
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => OTPVerificationScreen(
+            email: result.user.email ?? email,
+            startCooldown: result.verificationEmailSent,
+            verificationEmailSent: result.verificationEmailSent,
+            verificationEmailError: result.verificationEmailError,
+          ),
         ),
-      ),
-    );
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromAuth(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
 
@@ -80,14 +147,14 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                         color: orange,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.favorite_border,
                         color: dark,
                         size: 28,
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Text(
+                    Text(
                       'HEALTH TRACKER',
                       style: TextStyle(
                         fontSize: 13,
@@ -102,7 +169,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 const SizedBox(height: 44),
 
                 // Heading
-                const Text(
+                Text(
                   'Create your account',
                   style: TextStyle(
                     fontSize: 29,
@@ -114,7 +181,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
 
                 const SizedBox(height: 10),
 
-                const Text(
+                Text(
                   'Begin a gentler, clearer way to understand your wellbeing.',
                   style: TextStyle(
                     fontSize: 13,
@@ -150,20 +217,19 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                   hint: 'you@example.com',
                   icon: Icons.mail_outline,
                   keyboardType: TextInputType.emailAddress,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter your email';
-                    }
-
-                    if (!RegExp(
-                      r'^[\w.-]+@[\w.-]+\.\w+$',
-                    ).hasMatch(value.trim())) {
-                      return 'Please enter a valid email';
-                    }
-
-                    return null;
-                  },
+                  validator: Validators.email,
                 ),
+                if (_emailTypo != null)
+                  EmailTypoBanner(
+                    suggestion: _emailTypo!,
+                    onUseSuggestion: () {
+                      final suggested = _emailTypo!.suggestedEmail;
+                      _emailController.text = suggested;
+                      _emailController.selection = TextSelection.collapsed(
+                        offset: suggested.length,
+                      );
+                    },
+                  ),
 
                 const SizedBox(height: 18),
 
@@ -209,22 +275,32 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                   width: double.infinity,
                   height: 54,
                   child: ElevatedButton(
-                    onPressed: _createAccount,
+                    onPressed: _isLoading ? null : _createAccount,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: orange,
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: orange.withValues(alpha: 0.6),
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(15),
                       ),
                     ),
-                    child: const Text(
-                      'Create account',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text(
+                            'Create account',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                   ),
                 ),
 
@@ -234,7 +310,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text(
+                    Text(
                       'Already have an account? ',
                       style: TextStyle(
                         color: muted,
@@ -258,7 +334,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
                 const SizedBox(height: 24),
 
                 // Privacy message
-                const Row(
+                Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
@@ -289,7 +365,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   Widget _buildLabel(String label) {
     return Text(
       label,
-      style: const TextStyle(
+      style: TextStyle(
         color: muted,
         fontSize: 10,
         fontWeight: FontWeight.w800,
@@ -312,13 +388,13 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       validator: validator,
       keyboardType: keyboardType,
       obscureText: obscureText,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         color: dark,
       ),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(
+        hintStyle: TextStyle(
           color: muted,
           fontSize: 13,
         ),
@@ -328,24 +404,24 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
           color: dark,
         ),
         suffixIcon: suffixIcon ??
-            const Icon(
+            Icon(
               Icons.chevron_right,
               size: 20,
               color: muted,
             ),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AppColors.dynamicCard,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 18,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(color: border),
+          borderSide: BorderSide(color: border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(color: border),
+          borderSide: BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
