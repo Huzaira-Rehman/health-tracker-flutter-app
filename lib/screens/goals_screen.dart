@@ -1,5 +1,12 @@
 
 import 'package:flutter/material.dart';
+import '../utils/app_actions.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/health_repository.dart';
+import '../utils/unit_converter.dart';
+import '../utils/date_utils.dart';
+import '../utils/error_messages.dart';
+import '../utils/app_themes.dart';
 
 class GoalsScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -27,22 +34,51 @@ class GoalsScreen extends StatefulWidget {
 
 class _GoalsScreenState extends State<GoalsScreen> {
   static const orange = Color(0xFFFF663B);
-  static const dark = Color(0xFF263344);
-  static const grey = Color(0xFF87909C);
-  static const background = Color(0xFFF7F8FA);
-  static const peach = Color(0xFFFFF1EB);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get grey => AppColors.dynamicMuted(const Color(0xFF87909C));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF7F8FA));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF1EB));
 
-  double stepGoal = 10000;
-  double waterGoal = 2.5;
-  double sleepGoal = 8;
-  double workoutGoal = 4;
-  double weightGoal = 58;
+  double get stepGoal => HealthRepository.instance.goals.dailySteps.toDouble();
+  double get waterGoal => HealthRepository.instance.goals.dailyWaterMl / 1000.0;
+  double get sleepGoal => HealthRepository.instance.goals.dailySleepHours;
+  double get workoutGoal =>
+      HealthRepository.instance.goals.weeklyWorkouts.toDouble();
+  double get weightGoal => HealthRepository.instance.goals.targetWeightKg;
 
-  final double steps = 7842;
-  final double water = 1.8;
-  final double sleep = 7.53;
-  final double workouts = 2;
-  final double weight = 62;
+  double get steps => HealthRepository.instance.todaySteps.toDouble();
+  double get water => HealthRepository.instance.todayWaterMl / 1000.0;
+  double get sleep => HealthRepository.instance.todaySleepHours > 0
+      ? HealthRepository.instance.todaySleepHours
+      : (HealthRepository.instance.latestSleep?.durationHours ?? 0.0);
+  double get workouts => HealthRepository.instance.workoutsThisWeek().toDouble();
+  double get weight => HealthRepository.instance.latestWeightKg ?? 0.0;
+
+  double get _weightGoalProgress {
+    if (weight <= 0 || weightGoal <= 0) return 0.0;
+    final start = HealthRepository.instance.profile?.startingWeightKg ?? weight;
+    if ((start - weightGoal).abs() < 0.01) {
+      return (weight - weightGoal).abs() <= 0.5 ? 1.0 : 0.0;
+    }
+    return ((start - weight) / (start - weightGoal)).clamp(0.0, 1.0);
+  }
+
+  List<double> get _allGoalProgress => [
+    progress(steps, stepGoal),
+    progress(water, waterGoal),
+    progress(sleep, sleepGoal),
+    progress(workouts, workoutGoal),
+    _weightGoalProgress,
+  ];
+
+  int get _completedGoalsCount =>
+      _allGoalProgress.where((p) => p >= 1.0).length;
+
+  int get _overallConsistencyPct => _allGoalProgress.isEmpty
+      ? 0
+      : ((_allGoalProgress.reduce((a, b) => a + b) / _allGoalProgress.length) *
+              100)
+          .round();
 
   double progress(double value, double target) {
     if (target <= 0) return 0;
@@ -93,15 +129,23 @@ class _GoalsScreenState extends State<GoalsScreen> {
 
     if (!mounted || result == null) return;
 
-    setState(() {
-      stepGoal = result[0];
-      waterGoal = result[1];
-      sleepGoal = result[2];
-      workoutGoal = result[3];
-      weightGoal = result[4];
-    });
-
-    showMessage('Goals updated successfully!');
+    try {
+      final current = HealthRepository.instance.goals;
+      await HealthRepository.instance.updateGoals(
+        current.copyWith(
+          dailySteps: result[0].round(),
+          dailyWaterMl: (result[1] * 1000).round(),
+          dailySleepHours: result[2],
+          weeklyWorkouts: result[3].round(),
+          targetWeightKg: result[4],
+        ),
+      );
+      if (!mounted) return;
+      showMessage('Goals updated successfully!');
+    } catch (error) {
+      if (!mounted) return;
+      showMessage(ErrorMessages.fromFirestore(error));
+    }
   }
 
   Widget header() {
@@ -115,10 +159,10 @@ class _GoalsScreenState extends State<GoalsScreen> {
               width: 39,
               height: 39,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.dynamicCard,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.chevron_left_rounded,
                 size: 23,
                 color: dark,
@@ -126,7 +170,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
             ),
           ),
           const SizedBox(width: 11),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -152,34 +196,39 @@ class _GoalsScreenState extends State<GoalsScreen> {
               ],
             ),
           ),
-          Container(
-            width: 39,
-            height: 39,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                const Icon(
-                  Icons.notifications_none_rounded,
-                  color: dark,
-                  size: 22,
-                ),
-                Positioned(
-                  right: 9,
-                  top: 8,
-                  child: Container(
-                    width: 6,
-                    height: 6,
-                    decoration: const BoxDecoration(
-                      color: orange,
-                      shape: BoxShape.circle,
-                    ),
+          InkWell(
+            onTap: () => AppActions.openNotifications?.call(),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              width: 39,
+              height: 39,
+              decoration: BoxDecoration(
+                color: AppColors.dynamicCard,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(
+                    Icons.notifications_none_rounded,
+                    color: dark,
+                    size: 22,
                   ),
-                ),
-              ],
+                  if (HealthRepository.instance.unreadNotificationCount > 0)
+                    Positioned(
+                      right: 9,
+                      top: 8,
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          color: orange,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],
@@ -188,6 +237,9 @@ class _GoalsScreenState extends State<GoalsScreen> {
   }
 
   Widget consistencyCard() {
+    final pct = _overallConsistencyPct;
+    final completed = _completedGoalsCount;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
@@ -208,7 +260,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
       ),
       child: Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -221,9 +273,9 @@ class _GoalsScreenState extends State<GoalsScreen> {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                SizedBox(height: 5),
+                const SizedBox(height: 5),
                 Text(
-                  '68%',
+                  '$pct%',
                   style: TextStyle(
                     fontSize: 31,
                     fontWeight: FontWeight.w800,
@@ -231,9 +283,9 @@ class _GoalsScreenState extends State<GoalsScreen> {
                     height: 1,
                   ),
                 ),
-                SizedBox(height: 7),
+                const SizedBox(height: 7),
                 Text(
-                  '0 of 5 goals completed.',
+                  '$completed of 5 goals completed.',
                   style: TextStyle(
                     fontSize: 11,
                     color: grey,
@@ -252,18 +304,18 @@ class _GoalsScreenState extends State<GoalsScreen> {
                   width: 82,
                   height: 82,
                   child: CircularProgressIndicator(
-                    value: 0.68,
+                    value: (pct / 100.0).clamp(0.0, 1.0),
                     strokeWidth: 6,
                     backgroundColor: Colors.white,
                     color: orange,
                     strokeCap: StrokeCap.round,
                   ),
                 ),
-                const Column(
+                Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      '0 goals',
+                      '$completed goals',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
@@ -297,7 +349,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 9),
       child: Material(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(15),
         child: InkWell(
           onTap: onTap,
@@ -310,7 +362,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(15),
               border: Border.all(
-                color: const Color(0xFFEEF0F2),
+                color: AppColors.dynamicDivider(const Color(0xFFEEF0F2)),
               ),
             ),
             child: Row(
@@ -338,7 +390,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
                           Expanded(
                             child: Text(
                               title,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: dark,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
@@ -347,7 +399,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
                           ),
                           Text(
                             '$percentage%',
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: dark,
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
@@ -358,7 +410,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
                       const SizedBox(height: 3),
                       Text(
                         subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: grey,
                           fontSize: 10,
                         ),
@@ -392,7 +444,7 @@ class _GoalsScreenState extends State<GoalsScreen> {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'Active goals',
                 style: TextStyle(
@@ -425,14 +477,16 @@ class _GoalsScreenState extends State<GoalsScreen> {
         ),
         goalCard(
           title: 'Water',
-          subtitle: '${number(water)} / ${number(waterGoal)} L',
+          subtitle:
+              '${UnitConverter.formatWater((water * 1000).round(), imperial: AppPreferencesController.instance.isImperial)} / ${UnitConverter.formatWater((waterGoal * 1000).round(), imperial: AppPreferencesController.instance.isImperial)}',
           percentage: percent(water, waterGoal),
           icon: Icons.water_drop_outlined,
           onTap: widget.onOpenWater,
         ),
         goalCard(
           title: 'Sleep',
-          subtitle: '7h 32m / ${number(sleepGoal)}h',
+          subtitle:
+              '${sleep > 0 ? HealthDateUtils.formatDurationHours(sleep) : '0h 00m'} / ${number(sleepGoal)}h',
           percentage: percent(sleep, sleepGoal),
           icon: Icons.nightlight_round,
           onTap: widget.onOpenSleep,
@@ -447,11 +501,10 @@ class _GoalsScreenState extends State<GoalsScreen> {
         ),
         goalCard(
           title: 'Target weight',
-          subtitle:
-          '${number(weight)} / ${number(weightGoal)} kg',
-          percentage: weightGoal == 58
-              ? 46
-              : percent(weightGoal, weight),
+          subtitle: weightGoal <= 0
+              ? 'Not set'
+              : '${UnitConverter.formatWeight(weight, imperial: AppPreferencesController.instance.isImperial)} / ${UnitConverter.formatWeight(weightGoal, imperial: AppPreferencesController.instance.isImperial)}',
+          percentage: (_weightGoalProgress * 100).round(),
           icon: Icons.monitor_weight_outlined,
           onTap: widget.onOpenWeight,
         ),
@@ -536,33 +589,38 @@ class _GoalsScreenState extends State<GoalsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  header(),
-                  consistencyCard(),
-                  const SizedBox(height: 14),
-                  goalsSection(),
-                  const SizedBox(height: 7),
-                  manageButton(),
-                  const SizedBox(height: 10),
-                  achievementsButton(),
-                ],
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        return ColoredBox(
+          color: background,
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      header(),
+                      consistencyCard(),
+                      const SizedBox(height: 14),
+                      goalsSection(),
+                      const SizedBox(height: 7),
+                      manageButton(),
+                      const SizedBox(height: 10),
+                      achievementsButton(),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -581,7 +639,7 @@ class _ManageGoalsSheet extends StatefulWidget {
 
 class _ManageGoalsSheetState extends State<_ManageGoalsSheet> {
   static const orange = Color(0xFFFF663B);
-  static const dark = Color(0xFF263344);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
 
   late final List<TextEditingController> controllers;
 
@@ -672,7 +730,7 @@ class _ManageGoalsSheetState extends State<_ManageGoalsSheet> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Text(
+              Text(
                 'Manage goals',
                 style: TextStyle(
                   fontSize: 22,
