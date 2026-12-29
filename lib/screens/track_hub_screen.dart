@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import '../utils/app_themes.dart';
 
 class TrackHubScreen extends StatelessWidget {
   final VoidCallback onOpenSteps;
@@ -40,9 +41,9 @@ class TrackHubScreen extends StatelessWidget {
   });
 
   static const Color orange = Color(0xFFFF663B);
-  static const Color navy = Color(0xFF263344);
-  static const Color muted = Color(0xFF7C8796);
-  static const Color background = Color(0xFFFFFAF7);
+  static Color get navy => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get muted => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFFFFAF7));
   static const Color lightPeach = Color(0xFFFFE8DC);
   static const Color softPeach = Color(0xFFFFF3ED);
   static const Color borderColor = Color(0xFFF3E5DE);
@@ -56,7 +57,7 @@ class TrackHubScreen extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     return Material(
-      color: Colors.white,
+      color: AppColors.dynamicCard,
       borderRadius: BorderRadius.circular(19),
       child: InkWell(
         onTap: onTap,
@@ -89,7 +90,7 @@ class TrackHubScreen extends StatelessWidget {
               const SizedBox(height: 17),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   color: navy,
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
@@ -98,7 +99,7 @@ class TrackHubScreen extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   color: muted,
                   fontSize: 10,
                 ),
@@ -157,7 +158,7 @@ class TrackHubScreen extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: navy,
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -166,7 +167,7 @@ class TrackHubScreen extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: muted,
                           fontSize: 10,
                         ),
@@ -208,7 +209,7 @@ class TrackHubScreen extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: navy,
               fontSize: 17,
               fontWeight: FontWeight.w700,
@@ -218,7 +219,7 @@ class TrackHubScreen extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               subtitle,
-              style: const TextStyle(
+              style: TextStyle(
                 color: muted,
                 fontSize: 11,
               ),
@@ -232,7 +233,7 @@ class TrackHubScreen extends StatelessWidget {
   Widget _group(List<Widget> children) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: borderColor,
@@ -271,7 +272,7 @@ class TrackHubScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 9),
-                const Text(
+                Text(
                   'Your health,\none place.',
                   style: TextStyle(
                     color: navy,
@@ -296,7 +297,7 @@ class TrackHubScreen extends StatelessWidget {
                     vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.dynamicCard,
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: const Text(
@@ -349,7 +350,7 @@ class TrackHubScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'YOUR WELLNESS SPACE',
                   style: TextStyle(
                     color: muted,
@@ -359,7 +360,7 @@ class TrackHubScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 5),
-                const Text(
+                Text(
                   'Health Tracker',
                   style: TextStyle(
                     color: navy,
