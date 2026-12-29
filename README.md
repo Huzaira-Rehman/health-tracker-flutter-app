@@ -1,50 +1,102 @@
 # HEALTH TRACKER
+### Intelligent Health, Nutrition, Fitness & Wellness Management System
 
-### An Integrated Health, Nutrition, Fitness & Wellness Management Application
+**Health Tracker** is a comprehensive Flutter-based mobile application developed to provide an integrated solution for personal health monitoring, nutrition management, fitness tracking, and overall wellness management.
 
-**Health Tracker** is a comprehensive Flutter-based mobile application developed to simplify personal health management through an integrated digital platform.
+The application combines essential health monitoring tools, AI-assisted food recognition, physical activity tracking, hydration management, sleep monitoring, and health analytics within a centralized mobile platform.
 
-The application combines health monitoring, AI-assisted nutrition analysis, fitness tracking, hydration management, sleep monitoring, and health analytics to help users maintain a healthier lifestyle.
-
-Developed collaboratively by three Software Engineering students as part of the Mobile Application Development project.
+Developed collaboratively by three Software Engineering students as part of the Mobile Application Development academic project, Health Tracker aims to make personal health management more accessible, organized, and convenient through modern mobile technologies and cloud-based services.
 
 ---
 
-## PROJECT OVERVIEW
+# 1. PROJECT INTRODUCTION
 
-Maintaining a healthy lifestyle involves monitoring different aspects of personal wellbeing, including vital signs, nutrition, physical activity, hydration, and sleep.
+Maintaining personal health requires consistent monitoring of multiple factors, including vital signs, nutrition, physical activity, hydration, and sleep patterns. Managing these aspects through separate applications can make health tracking complicated and inconvenient.
 
-Health Tracker brings these essential functionalities together in one application, allowing users to record health information, monitor daily activities, analyze progress, and manage personal wellness goals.
+Health Tracker addresses this challenge by integrating multiple health and wellness functionalities into one application.
 
-The application uses Flutter for mobile development and Firebase for backend infrastructure, with AI-assisted food recognition to support nutrition tracking.
+The system provides users with the ability to:
 
-## KEY FEATURES
+- Record and monitor important health measurements.
+- Analyze health trends and review progress.
+- Scan food images and obtain AI-assisted nutritional information.
+- Maintain daily food and calorie records.
+- Track workouts, walking activities, and daily steps.
+- Monitor water intake and personal wellness goals.
+- Record sleep, mood, and symptoms.
+- Manage personal health information through a secure account.
 
-### 1. Authentication & User Management
+The application is structured around independent functional modules supported by shared data models, repositories, application services, and Firebase backend infrastructure.
 
-- Splash Screen and Welcome Screen
-- User Registration and Login
+# 2. PROJECT OBJECTIVES
+
+The primary objectives of Health Tracker are:
+
+1. To develop an integrated mobile platform for personal health and wellness management.
+2. To simplify the recording and monitoring of vital health measurements.
+3. To provide analytical insights into health trends and personal progress.
+4. To incorporate AI-assisted food recognition for convenient nutrition tracking.
+5. To encourage physical activity through workout and step-tracking functionality.
+6. To support healthy hydration, sleep, and lifestyle habits.
+7. To provide secure authentication and cloud-based data management.
+8. To develop a modular and maintainable application architecture.
+
+# 3. APPLICATION FEATURES
+
+## 3.1 Authentication and User Management
+
+The authentication module provides the foundation for secure user access and personalized application functionality.
+
+**Implemented Features:**
+
+- Splash Screen
+- Welcome Screen
+- User Registration
+- Login and Authentication
 - OTP Verification
 - Health Onboarding
-- Fitness and Nutrition Onboarding
+- Fitness Onboarding
+- Nutrition Onboarding
 - Personal Health Setup
-- User Profile Management
+- Profile Management
 - Settings and Preferences
-- Biometric Authentication
-- Account Management and Deletion
+- Biometric Authentication Support
+- Account Deletion and Logout
 
-### 2. Health Monitoring & Vitals
+## 3.2 Core Application Management
 
-- Blood Pressure Monitoring
-- Blood Glucose Tracking
+The core application module provides centralized navigation and access to the application's main functionality.
+
+**Implemented Features:**
+
+- Main Navigation
+- Home Dashboard
+- Notifications
+- Quick Add
+- Connected Devices
+- Emergency Health Card
+- User Profile Integration
+
+## 3.3 Health Monitoring and Vitals
+
+The health monitoring module enables users to record and review important health measurements.
+
+**Implemented Features:**
+
+- Blood Pressure Tracking
+- Blood Glucose Monitoring
 - Blood Oxygen Monitoring
 - Heart Rate Tracking
 - Body Temperature Monitoring
 - BMI Calculation
 - Weight Tracking
-- Centralized Vitals Dashboard
+- Vitals Dashboard
 
-### 3. Health Analytics & Wellbeing
+## 3.4 Health Analytics and Wellbeing
+
+This module focuses on health progress, personal wellness, and historical health records.
+
+**Implemented Features:**
 
 - Health Analytics Dashboard
 - Glucose Analytics
@@ -52,14 +104,20 @@ The application uses Flutter for mobile development and Firebase for backend inf
 - Temperature Analytics
 - Weekly Health Reports
 - Health Calendar
-- Sleep Dashboard and Analytics
+- Sleep Dashboard
+- Sleep Analytics
+- Sleep Recording
 - Mood Tracking
 - Symptom Tracking
 - Medicine Management
 - Streaks and Achievements
 - Monthly Progress Monitoring
 
-### 4. AI-Powered Nutrition
+## 3.5 AI-Powered Nutrition Management
+
+The nutrition module incorporates AI-assisted food image recognition and nutritional record management.
+
+**Implemented Features:**
 
 - Food Photo Scanner
 - AI-Assisted Food Image Recognition
@@ -71,83 +129,111 @@ The application uses Flutter for mobile development and Firebase for backend inf
 - Nutrition Analytics
 - Nutrition Goals
 
-### 5. Fitness & Physical Activity
+Users can capture or select food images for AI-assisted analysis and use the available nutritional information to support food logging and calorie management.
+
+## 3.6 Fitness and Physical Activity
+
+The fitness module provides functionality for recording workouts and monitoring daily physical activity.
+
+**Implemented Features:**
 
 - Workout Dashboard
 - Workout Library
 - Active Workout Tracking
 - Workout History
 - Full Body Strength Workouts
-- Morning Mobility Exercises
+- Morning Mobility Workouts
 - Outdoor Walking
 - Step Tracking
 - Walking Analytics
 
-### 6. Hydration & Personal Goals
+## 3.7 Hydration and Personal Goals
 
-- Daily Water Intake Tracking
+This module supports daily hydration monitoring and personal wellness goals.
+
+**Implemented Features:**
+
+- Hydration Tracker
 - Hydration History
-- Personal Goal Management
+- Water Intake Monitoring
+- Personal Goals
 - Track Hub
 
-### 7. Core Application
+# 4. TECHNOLOGY STACK
 
-- Home Dashboard
-- Main Navigation
-- Notifications
-- Quick Add
-- Connected Devices
-- Emergency Health Card
+The application uses modern mobile development technologies and backend services.
 
----
-
-## TECHNOLOGY STACK
-
-| Technology | Purpose |
+| Technology | Implementation Purpose |
 |:--|:--|
-| Flutter | Cross-platform mobile development |
+| Flutter | Cross-platform mobile application development |
 | Dart | Application programming language |
-| Firebase Authentication | User authentication |
-| Cloud Firestore | Cloud database |
+| Firebase Authentication | User authentication and account management |
+| Cloud Firestore | Cloud-based application data storage |
 | Firebase Storage | File and media storage |
-| Firebase Cloud Functions | Backend functionality |
-| Gemini AI | AI-assisted food recognition |
-| Shared Preferences | Local preference management |
+| Firebase Cloud Functions | Server-side backend functionality |
+| Gemini AI | AI-assisted food image recognition |
+| Shared Preferences | Local application preferences |
+| Flutter Local Notifications | Local notification management |
 | Health Connect | Health data integration |
 | Pedometer | Step tracking |
 | Geolocator | Location-based functionality |
+| Git and GitHub | Version control and collaborative development |
 
----
+# 5. SYSTEM ARCHITECTURE
 
-## APPLICATION ARCHITECTURE
+Health Tracker uses a modular application structure that separates the presentation layer, data management, business logic, and backend infrastructure.
 
-The application follows a modular structure that separates user interface components, business logic, data models, repositories, and backend services.
+### 5.1 Presentation Layer
+
+Responsible for application screens, user interaction, navigation, and displaying health information.
+
+### 5.2 Data and Model Layer
+
+Contains structured data models for users, health records, nutrition, fitness, hydration, and other application information.
+
+### 5.3 Repository Layer
+
+Provides an organized interface for accessing and managing application data.
+
+### 5.4 Service Layer
+
+Contains application logic for authentication, Firebase communication, nutrition analysis, fitness tracking, notifications, vitals, and wellbeing.
+
+### 5.5 Backend Layer
+
+Uses Firebase services to support authentication, cloud data storage, security rules, and server-side functionality.
+
+### Project Directory Structure
 
 ```text
-HEALTH TRACKER
+health-tracker-flutter-app/
+│
+├── android/
+├── ios/
+├── linux/
+├── macos/
+├── web/
+├── windows/
+│
+├── assets/
+│   └── images/
+│
+├── functions/
+│   ├── index.js
+│   ├── otp.js
+│   ├── package.json
+│   └── test/
 │
 ├── lib/
-│   │
 │   ├── models/
 │   ├── repositories/
 │   ├── screens/
 │   ├── services/
 │   ├── utils/
 │   ├── widgets/
-│   │
 │   └── main.dart
 │
-├── functions/
-│   ├── index.js
-│   ├── otp.js
-│   └── test/
-│
-├── android/
-├── ios/
-├── web/
-├── windows/
-├── linux/
-├── macos/
+├── test/
 │
 ├── firebase.json
 ├── firestore.rules
@@ -155,236 +241,311 @@ HEALTH TRACKER
 ├── storage.rules
 ├── pubspec.yaml
 ├── pubspec.lock
-│
 └── README.md
 ```
 
----
+# 6. FIREBASE BACKEND AND DATA MANAGEMENT
 
-## FIREBASE BACKEND INTEGRATION
+Firebase provides the cloud infrastructure for authentication and application data management.
 
-Firebase provides the backend infrastructure for authentication, cloud data storage, and application services.
-
-### Backend Components
+**Backend Components:**
 
 - Firebase Authentication
 - Cloud Firestore Database
+- Firebase Application Configuration
 - User Profile Repository
 - Health Records Repository
-- Firebase Application Configuration
 - Firestore Security Rules
 - Firebase Storage Security Rules
 - Cloud Functions
+- User Management Services
 - Account Deletion Services
-- User Data Management
 
----
+The repository-based structure separates data access responsibilities from the presentation layer, supporting maintainability and organized application development.
 
-## INSTALLATION & SETUP
+# 7. INSTALLATION AND CONFIGURATION
 
-Follow these steps to configure and run the application locally.
+Follow the instructions below to set up the application development environment.
 
-### Prerequisites
+## 7.1 Prerequisites
 
-Make sure the following tools are installed:
+Install the following tools:
 
 - Flutter SDK
 - Dart SDK
 - Android Studio
 - Android SDK
 - Git
-- Firebase Project Access
+- Firebase project access
 
-### Step 1: Clone the Repository
+## 7.2 Clone the Repository
 
 ```bash
 git clone https://github.com/Huzaira-Rehman/health-tracker-flutter-app.git
 ```
 
-### Step 2: Navigate to the Project Directory
+## 7.3 Navigate to the Project Directory
 
 ```bash
 cd health-tracker-flutter-app
 ```
 
-### Step 3: Install Dependencies
+## 7.4 Install Dependencies
 
 ```bash
 flutter pub get
 ```
 
-### Step 4: Configure Firebase
+## 7.5 Configure Firebase
 
 Configure the application using the appropriate Firebase project configuration files:
 
 - `lib/firebase_options.dart`
 - `android/app/google-services.json`
 
-Ensure that the required Firebase services are enabled.
+Ensure that the required Firebase services, authentication methods, and database permissions are configured.
 
-### Step 5: Configure AI Services
+## 7.6 Configure AI Services
 
-Configure the required Gemini API credentials using secure configuration methods.
+Set up the required Gemini API credentials using secure configuration methods.
 
-**Important:** Never expose private API keys, service account credentials, or other sensitive information in public repositories.
+Do not expose private API keys, service account credentials, or other sensitive information in source code or public repositories.
 
-### Step 6: Run the Application
+## 7.7 Run the Application
 
-Connect an Android device or launch an emulator.
+Connect an Android device or start an emulator.
 
 ```bash
 flutter run
 ```
 
----
+# 8. TEAM MEMBERS AND DEVELOPMENT CONTRIBUTIONS
 
-## TEAM MEMBERS & CONTRIBUTIONS
+The Health Tracker application was developed through collaborative implementation, with each team member responsible for dedicated modules and specific technical responsibilities.
 
-This project was developed through collaborative work, with each team member responsible for specific application modules.
+## 8.1 Huzaira Rehman
 
-### Huzaira Rehman
+**Authentication, User Management & Firebase Backend Engineering**
 
-**Role: Core Application & Backend Development**
-
-Responsibilities:
+**Development Scope:**
 
 - Authentication and User Management
-- Registration and Login
+- Splash and Welcome Screens
+- Login and User Registration
 - OTP Verification
 - Health, Fitness and Nutrition Onboarding
 - Personal Health Setup
-- Profile and Settings
+- User Profile and Settings
 - Main Navigation and Home Dashboard
 - Notifications and Quick Add
 - Connected Devices
-- Emergency Health Card Data
-- Firebase Authentication and Configuration
-- Firestore Repositories and Data Models
-- Cloud Functions and Security Rules
-- Account Deletion and Backend Services
-- Final Application Integration
+- Emergency Health Card Data Management
 
-### Maryam Zahid
+**Backend Engineering:**
 
-**Role: Vitals, Health Analytics & Wellbeing**
+- Firebase Authentication Integration
+- Firebase Project Configuration
+- Cloud Firestore Integration
+- User Profile Data Models
+- Health Records Data Models
+- User Profile Repository
+- Health Records Repository
+- Firestore Security Rules
+- Firebase Storage Security Rules
+- Cloud Functions Implementation
+- Authentication and User Services
+- Account Deletion and Logout Functionality
+- Data Management and Synchronization
 
-Responsibilities:
+**Integration Responsibilities:**
+
+- Integration of application modules
+- Coordination of shared application components
+- Backend and frontend integration
+- Final project integration and delivery preparation
+
+## 8.2 Maryam Zahid
+
+**Health Monitoring, Vitals Analytics & Wellbeing Engineering**
+
+**Vitals Development:**
 
 - Vitals Dashboard
 - Blood Pressure Monitoring
 - Blood Glucose Tracking
 - Blood Oxygen Monitoring
 - Heart Rate Tracking
-- Body Temperature
-- BMI and Weight Tracking
-- Health Analytics
-- Glucose, Oxygen and Temperature Analytics
+- Body Temperature Monitoring
+- BMI Calculation and Tracking
+- Weight Tracking
+
+**Health Analytics:**
+
+- Health Analytics Dashboard
+- Glucose Analytics
+- Oxygen Analytics
+- Temperature Analytics
 - Weekly Health Reports
 - Health Calendar
-- Sleep Dashboard and Analytics
-- Mood and Symptom Tracking
+- Monthly Progress Monitoring
+
+**Wellbeing Development:**
+
+- Sleep Dashboard
+- Sleep Analytics
+- Sleep Recording
+- Mood Tracking
+- Symptom Tracking
 - Medicine Management
 - Streaks and Achievements
-- Monthly Progress
+- Health Progress Monitoring
 
-### Manahil Eman
+**Shared Development Responsibilities:**
 
-**Role: AI Nutrition, Fitness & Hydration**
+- Vitals data models and validation
+- Health measurement calculations
+- Vitals service implementation
+- Sleep and wellbeing logic
+- Emergency Health Card interface collaboration
 
-Responsibilities:
+## 8.3 Manahil Eman
+
+**AI Nutrition, Fitness & Activity Tracking Engineering**
+
+**AI Nutrition Development:**
 
 - Food Photo Scanner
-- AI-Assisted Food Recognition
+- AI-Assisted Food Image Recognition
 - Food Analysis Results
 - Manual Food Entry
 - Food Diary
-- Calorie Dashboard and Analytics
-- Nutrition Analytics and Goals
-- Workout Dashboard and Library
-- Active Workout and Workout History
-- Strength and Mobility Workouts
+- Calorie Dashboard
+- Calorie Analytics
+- Nutrition Analytics
+- Nutrition Goals
+
+**Fitness and Activity Development:**
+
+- Workout Dashboard
+- Workout Library
+- Active Workout Tracking
+- Workout History
+- Full Body Strength Workouts
+- Morning Mobility Workouts
 - Outdoor Walking
 - Step Tracking
 - Walking Analytics
-- Hydration Tracker and History
-- Goals and Track Hub
+
+**Hydration and Goals Development:**
+
+- Hydration Tracker
+- Hydration History
+- Goals Screen
+- Track Hub
+
+**Shared Development Responsibilities:**
+
+- Gemini food image recognition integration
+- Nutrition calculations
+- Food history management
+- Step tracking implementation
+- Workout tracking logic
+- Fitness and hydration service integration
 
 ---
 
-## SECURITY & PRIVACY
+# 9. DEVELOPMENT WORKFLOW
 
-The application incorporates security practices through Firebase services and backend access controls.
+The project follows a collaborative Git-based development workflow.
+
+- Each team member works on assigned application modules.
+- Development work is organized through dedicated Git branches.
+- Changes are committed and pushed to GitHub.
+- Pull Requests are used to integrate individual contributions.
+- The `main` branch contains the integrated project.
+- Shared components are coordinated across team modules.
+
+### Main Development Branch
+
+```text
+main
+```
+
+### Feature Branches
+
+```text
+feature/huzaira-core-backend
+feature/maryam-vitals-wellbeing
+feature/manahil-nutrition-fitness
+```
+
+# 10. SECURITY AND PRIVACY
+
+The application incorporates Firebase-based security mechanisms to support responsible management of user accounts and personal health information.
+
+Security considerations include:
 
 - Firebase Authentication for user identity management.
 - Firestore Security Rules for database access control.
 - Firebase Storage Security Rules for file access.
-- Secure handling of third-party API credentials.
-- Controlled access to personal health information.
+- Secure configuration of third-party API credentials.
+- Controlled access to personal health records.
+- Responsible handling of user information.
 
-Personal health information should be handled responsibly. AI-generated nutritional estimates and application health records are not substitutes for professional medical advice.
+Personal health information should be handled securely. Application-generated health information and AI-assisted nutritional estimates are not substitutes for professional medical advice.
 
----
+# 11. FUTURE DEVELOPMENT
 
-## FUTURE ENHANCEMENTS
+Potential future improvements include:
 
-Potential improvements for future versions include:
+- Expanded wearable device integration.
+- Advanced personalized health analytics.
+- Improved AI nutrition recommendations.
+- Enhanced fitness and workout planning.
+- Additional health report formats.
+- Expanded accessibility and localization.
+- Additional automated testing.
+- Improved data visualization and reporting.
 
-- Expanded wearable device integration
-- More advanced health analytics
-- Personalized AI nutrition recommendations
-- Enhanced fitness planning
-- Additional health report formats
-- Improved accessibility and localization
-- Expanded automated testing
+# 12. PROJECT INFORMATION
 
----
-
-## PROJECT INFORMATION
-
-| Project Detail | Description |
+| Project Attribute | Details |
 |:--|:--|
 | Project Name | Health Tracker |
-| Application Type | Mobile Application |
+| Application Type | Mobile Health and Wellness Application |
 | Development Framework | Flutter |
 | Programming Language | Dart |
-| Backend Platform | Firebase |
+| Backend Infrastructure | Firebase |
 | AI Integration | Gemini AI |
-| Repository | GitHub |
+| Primary Platform | Android |
+| Version Control | Git and GitHub |
 | Default Branch | main |
-| Project Type | Academic Team Project |
+| Development Model | Collaborative Team Development |
+| Academic Subject | Mobile Application Development |
 
----
-
-## GITHUB REPOSITORY
-
-**Repository:** [Health Tracker – GitHub](https://github.com/Huzaira-Rehman/health-tracker-flutter-app)
-
-**Default Branch:** `main`
-
----
-
-## DISCLAIMER
+# 13. DISCLAIMER
 
 Health Tracker is an academic software development project designed to support personal health awareness, nutrition tracking, fitness monitoring, and wellness management.
 
-The application is not intended to diagnose, treat, cure, or prevent medical conditions. It does not replace professional medical consultation or healthcare services.
+The application is not intended to diagnose, treat, cure, or prevent any medical condition. It does not replace professional medical consultation, diagnosis, or healthcare services.
+
+Users should consult qualified healthcare professionals when making medical decisions.
 
 ---
 
-## ACKNOWLEDGEMENTS
+# PROJECT CONTRIBUTORS
 
-Developed collaboratively by:
+**Huzaira Rehman**  
+Authentication, User Management & Firebase Backend Engineering
 
-- Huzaira Rehman
-- Maryam Zahid
-- Manahil Eman
+**Maryam Zahid**  
+Health Monitoring, Vitals Analytics & Wellbeing Engineering
+
+**Manahil Eman**  
+AI Nutrition, Fitness & Activity Tracking Engineering
 
 ---
-
-<p align="center">
 
 **HEALTH TRACKER**
 
-*Your Health. Your Progress. Your Wellness.*
-
-</p>
+*An Integrated Approach to Personal Health, Fitness and Wellness Management.*
