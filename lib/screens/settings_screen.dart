@@ -1,5 +1,17 @@
 
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../models/user_profile_model.dart';
+import '../repositories/app_preferences_controller.dart';
+import '../repositories/auth_repository.dart';
+import '../repositories/health_repository.dart';
+import '../services/biometric_lock_service.dart';
+import '../services/food_recognition_service.dart';
+import '../services/local_notification_service.dart';
+import '../utils/app_themes.dart';
+import '../utils/error_messages.dart';
+import 'login_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -21,10 +33,10 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color grey = Color(0xFF84909D);
-  static const Color bg = Color(0xFFF7F8FA);
-  static const Color peach = Color(0xFFFFF1EB);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get grey => AppColors.dynamicMuted(const Color(0xFF84909D));
+  static Color get bg => AppColors.dynamicBackground(const Color(0xFFF7F8FA));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF1EB));
 
   bool pushNotifications = true;
   bool medicineReminders = true;
@@ -36,6 +48,139 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String selectedUnit = 'Metric';
   String selectedLanguage = 'English';
   String selectedTheme = 'Light';
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = HealthRepository.instance.settings;
+    final local = AppPreferencesController.instance;
+    pushNotifications = saved.pushNotifications;
+    medicineReminders = saved.medicineReminders;
+    waterReminders = saved.waterReminders;
+    workoutReminders = saved.workoutReminders;
+    biometricLock = local.isLoaded ? local.biometricLock : saved.biometricLock;
+    healthTips = saved.healthTips;
+    selectedUnit = local.isLoaded ? local.unitSystem : saved.unitSystem;
+    selectedLanguage = 'English';
+    selectedTheme = local.isLoaded ? local.themeMode : saved.themeMode;
+  }
+
+  UserSettings get _currentSettings => UserSettings(
+    pushNotifications: pushNotifications,
+    medicineReminders: medicineReminders,
+    waterReminders: waterReminders,
+    workoutReminders: workoutReminders,
+    biometricLock: biometricLock,
+    healthTips: healthTips,
+    unitSystem: selectedUnit,
+    language: 'English',
+    themeMode: selectedTheme,
+  );
+
+  Future<void> _persistSettings({bool syncNotifications = false}) async {
+    try {
+      final updated = _currentSettings;
+      await HealthRepository.instance.updateSettings(updated);
+      if (syncNotifications) {
+        final ok = await LocalNotificationService.instance
+            .syncFromSettings(updated, uid: HealthRepository.instance.uid);
+        if (!mounted) return;
+        if (!ok && LocalNotificationService.instance.isSupportedPlatform) {
+          showMessage(
+            'Notification permission denied. Enable notifications in Android settings for reminders.',
+          );
+        }
+      }
+    } catch (error) {
+      if (!mounted) return;
+      showMessage(ErrorMessages.fromFirestore(error));
+    }
+  }
+
+  Future<void> _showDeleteAccountDialog() async {
+    final userEmail = AuthRepository.instance.currentUser?.email ?? '';
+    final passwordController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.card(dialogContext),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: Text(
+            'Delete account?',
+            style: TextStyle(
+              color: AppColors.textPrimary(dialogContext),
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'This permanently deletes your Health Tracker profile and all saved health records for $userEmail. Enter your password to confirm.',
+                style: TextStyle(
+                  color: AppColors.textMuted(dialogContext),
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Password',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(
+                'Delete permanently',
+                style: TextStyle(
+                  color: Colors.red.shade700,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    final password = passwordController.text;
+    passwordController.dispose();
+    if (confirmed != true || !mounted) return;
+    if (password.isEmpty) {
+      showMessage('Please enter your password to confirm account deletion.');
+      return;
+    }
+
+    try {
+      await AuthRepository.instance.deleteAccount(
+        email: userEmail,
+        password: password,
+      );
+      await AppPreferencesController.instance.setBiometricLock(false);
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showMessage(ErrorMessages.fromAuth(error));
+    }
+  }
 
   void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -55,7 +200,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(23),
@@ -82,7 +227,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 20),
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
                     color: dark,
@@ -94,7 +239,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: Text(
                       option,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: dark,
@@ -105,7 +250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Icons.check_circle_rounded,
                       color: orange,
                     )
-                        : const Icon(
+                        : Icon(
                       Icons.circle_outlined,
                       color: grey,
                     ),
@@ -128,19 +273,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.dynamicCard,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
-          title: const Text(
+          title: Text(
             'Log out?',
             style: TextStyle(
               color: dark,
               fontWeight: FontWeight.w800,
             ),
           ),
-          content: const Text(
-            'Are you sure you want to log out of Lumora Health?',
+          content: Text(
+            'Are you sure you want to log out of Health Tracker?',
             style: TextStyle(
               color: grey,
               fontSize: 13,
@@ -149,7 +294,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
+              child: Text(
                 'Cancel',
                 style: TextStyle(color: dark),
               ),
@@ -188,35 +333,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
             width: 39,
             height: 39,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.card(context),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.chevron_left_rounded,
-              color: dark,
+              color: AppColors.textPrimary(context),
               size: 23,
             ),
           ),
         ),
         const SizedBox(width: 11),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'PERSONALIZE YOUR SPACE',
                 style: TextStyle(
-                  color: grey,
+                  color: AppColors.textMuted(context),
                   fontSize: 9,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.4,
                 ),
               ),
-              SizedBox(height: 3),
+              const SizedBox(height: 3),
               Text(
                 'Settings',
                 style: TextStyle(
-                  color: dark,
+                  color: AppColors.textPrimary(context),
                   fontSize: 21,
                   fontWeight: FontWeight.w800,
                 ),
@@ -228,7 +373,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           width: 39,
           height: 39,
           decoration: BoxDecoration(
-            color: peach,
+            color: AppColors.peach(context),
             borderRadius: BorderRadius.circular(12),
           ),
           child: const Icon(
@@ -249,8 +394,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       child: Text(
         title,
-        style: const TextStyle(
-          color: dark,
+        style: TextStyle(
+          color: AppColors.textPrimary(context),
           fontSize: 15,
           fontWeight: FontWeight.w800,
         ),
@@ -261,10 +406,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget settingContainer(List<Widget> children) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card(context),
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
-          color: const Color(0xFFEEF0F2),
+          color: AppColors.divider(context),
         ),
       ),
       child: ClipRRect(
@@ -327,7 +472,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: dark,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -337,7 +482,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const SizedBox(height: 4),
                         Text(
                           subtitle,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: grey,
                             fontSize: 10,
                           ),
@@ -349,13 +494,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (value != null)
                   Text(
                     value,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: grey,
                       fontSize: 11,
                     ),
                   ),
                 const SizedBox(width: 6),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   color: grey,
                   size: 19,
@@ -394,8 +539,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
-                        color: dark,
+                      style: TextStyle(
+                        color: AppColors.textPrimary(context),
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
@@ -404,7 +549,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(height: 4),
                       Text(
                         subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: grey,
                           fontSize: 10,
                         ),
@@ -442,11 +587,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
       ),
       switchTile(
-        title: 'Push notifications',
+        title: 'Sleep & daily reminders',
         icon: Icons.notifications_active_outlined,
         value: pushNotifications,
         onChanged: (value) {
           setState(() => pushNotifications = value);
+          _persistSettings(syncNotifications: true);
+          showMessage(
+            value
+                ? 'Local sleep reminder scheduled (remote push requires FCM setup).'
+                : 'Sleep reminder cancelled.',
+          );
         },
       ),
       switchTile(
@@ -455,6 +606,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         value: medicineReminders,
         onChanged: (value) {
           setState(() => medicineReminders = value);
+          _persistSettings(syncNotifications: true);
+          showMessage(
+            value
+                ? 'Daily medicine reminder scheduled at 8:00 AM.'
+                : 'Medicine reminder cancelled.',
+          );
         },
       ),
       switchTile(
@@ -463,6 +620,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         value: waterReminders,
         onChanged: (value) {
           setState(() => waterReminders = value);
+          _persistSettings(syncNotifications: true);
+          showMessage(
+            value
+                ? 'Daily hydration reminders scheduled.'
+                : 'Hydration reminders cancelled.',
+          );
         },
       ),
       switchTile(
@@ -471,6 +634,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         value: workoutReminders,
         onChanged: (value) {
           setState(() => workoutReminders = value);
+          _persistSettings(syncNotifications: true);
+          showMessage(
+            value
+                ? 'Daily workout reminder scheduled at 5:30 PM.'
+                : 'Workout reminder cancelled.',
+          );
         },
         last: true,
       ),
@@ -490,6 +659,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             selected: selectedUnit,
             onSelected: (value) {
               setState(() => selectedUnit = value);
+              AppPreferencesController.instance.setUnitSystem(value);
+              _persistSettings();
+              showMessage('Units switched to $value.');
             },
           );
         },
@@ -497,14 +669,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       navigationTile(
         title: 'Language',
         icon: Icons.language_rounded,
-        value: selectedLanguage,
+        value: 'English',
         onTap: () {
           showSelection(
             title: 'Language',
-            options: ['English', 'Urdu'],
-            selected: selectedLanguage,
+            options: ['English'],
+            selected: 'English',
             onSelected: (value) {
-              setState(() => selectedLanguage = value);
+              setState(() => selectedLanguage = 'English');
+              _persistSettings();
             },
           );
         },
@@ -520,6 +693,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             selected: selectedTheme,
             onSelected: (value) {
               setState(() => selectedTheme = value);
+              AppPreferencesController.instance.setThemeMode(value);
+              _persistSettings();
             },
           );
         },
@@ -533,31 +708,273 @@ class _SettingsScreenState extends State<SettingsScreen> {
       switchTile(
         title: 'Biometric lock',
         icon: Icons.fingerprint_rounded,
-        subtitle: 'Extra protection for your account',
+        subtitle: 'Protect your health records on launch & resume',
         value: biometricLock,
-        onChanged: (value) {
+        onChanged: (value) async {
+          if (value) {
+            final available =
+                await BiometricLockService.instance.isAvailable();
+            if (!mounted) return;
+            if (!available) {
+              showMessage(
+                'Biometric or device screen lock is not available on this device.',
+              );
+              return;
+            }
+            final verified = await BiometricLockService.instance.authenticate(
+              reason: 'Confirm your identity to enable app lock',
+            );
+            if (!mounted) return;
+            if (!verified) {
+              showMessage('Biometric verification cancelled.');
+              return;
+            }
+          }
           setState(() => biometricLock = value);
+          await AppPreferencesController.instance.setBiometricLock(value);
+          await _persistSettings();
+          if (!mounted) return;
+          showMessage(
+            value
+                ? 'Biometric app lock enabled.'
+                : 'Biometric app lock turned off.',
+          );
         },
       ),
       switchTile(
         title: 'Health tips',
         icon: Icons.favorite_outline_rounded,
-        subtitle: 'Receive wellness suggestions',
+        subtitle: 'Daily evening check-in reminder',
         value: healthTips,
         onChanged: (value) {
           setState(() => healthTips = value);
+          _persistSettings(syncNotifications: true);
         },
       ),
       navigationTile(
+        title: 'AI Food Scanner (Gemini)',
+        icon: Icons.auto_awesome_outlined,
+        value: FoodRecognitionService.activeModeLabel,
+        onTap: _showGeminiKeyDialog,
+      ),
+      navigationTile(
+        title: 'Export health data (JSON)',
+        icon: Icons.download_outlined,
+        onTap: _exportHealthData,
+      ),
+      navigationTile(
         title: 'Connected devices',
-        icon: Icons.watch_outlined,
+        icon: Icons.sensors_rounded,
         onTap: widget.onOpenConnectedDevices ??
                 () => showMessage(
-              'Connected Devices screen coming next!',
+              'Phone sensors are available in the Sensors screen.',
             ),
         last: true,
       ),
     ]);
+  }
+
+  Future<void> _showGeminiKeyDialog() async {
+    final controller = TextEditingController(
+      text: AppPreferencesController.instance.geminiApiKey,
+    );
+    var obscure = true;
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              backgroundColor: AppColors.card(dialogContext),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              title: Text(
+                'AI Food Scanner key',
+                style: TextStyle(
+                  color: AppColors.textPrimary(dialogContext),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Enter a free Google AI Studio API key (aistudio.google.com/apikey — no credit card required) to enable live ${FoodRecognitionService.geminiModelLabel} meal recognition on this device.',
+                    style: TextStyle(
+                      color: AppColors.textMuted(dialogContext),
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: controller,
+                    obscureText: obscure,
+                    decoration: InputDecoration(
+                      labelText: 'Gemini API key',
+                      hintText: 'AIza...',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscure
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                        ),
+                        onPressed: () {
+                          setDialogState(() => obscure = !obscure);
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Demo security note: Saved locally on this device only (never uploaded to Firestore or hardcoded in the app). Use a backend proxy for commercial apps.',
+                    style: TextStyle(
+                      color: AppColors.textMuted(dialogContext),
+                      fontSize: 10,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                if (AppPreferencesController.instance.hasGeminiApiKey)
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, '__CLEAR__'),
+                    child: Text(
+                      'Clear',
+                      style: TextStyle(color: Colors.red.shade700),
+                    ),
+                  ),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () =>
+                      Navigator.pop(dialogContext, controller.text.trim()),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: orange,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Save'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    controller.dispose();
+    if (result == null || !mounted) return;
+
+    if (result == '__CLEAR__' || result.isEmpty) {
+      await AppPreferencesController.instance.setGeminiApiKey('');
+      if (!mounted) return;
+      setState(() {});
+      showMessage('Gemini API key cleared.');
+      return;
+    }
+
+    await AppPreferencesController.instance.setGeminiApiKey(result);
+    if (!mounted) return;
+    setState(() {});
+    showMessage('Gemini free-tier key saved locally for AI Food Scanner.');
+  }
+
+  Future<void> _exportHealthData() async {
+    final repo = HealthRepository.instance;
+    final payload = {
+      'exportedAt': DateTime.now().toUtc().toIso8601String(),
+      'app': 'Health Tracker',
+      'profile': {
+        'fullName': repo.profile?.fullName,
+        'email': repo.profile?.email,
+        'age': repo.profile?.age,
+        'heightCm': repo.profile?.heightCm,
+        'weightKg': repo.latestWeightKg,
+        'goals': repo.goals.toMap(),
+      },
+      'steps': repo.stepRecords
+          .map((s) => {'dateKey': s.dateKey, 'steps': s.steps, 'notes': s.notes})
+          .toList(),
+      'workouts': repo.workouts
+          .map(
+            (w) => {
+              'dateKey': w.dateKey,
+              'title': w.title,
+              'category': w.category,
+              'durationMinutes': w.durationMinutes,
+              'caloriesBurned': w.caloriesBurned,
+              'notes': w.notes,
+            },
+          )
+          .toList(),
+      'foodEntries': repo.foodEntries
+          .map(
+            (f) => {
+              'dateKey': f.dateKey,
+              'name': f.name,
+              'mealType': f.mealType,
+              'servingSize': f.servingSize,
+              'calories': f.calories,
+              'proteinG': f.proteinG,
+              'carbsG': f.carbsG,
+              'fatG': f.fatG,
+            },
+          )
+          .toList(),
+      'waterEntries': repo.waterEntries
+          .map((w) => {'dateKey': w.dateKey, 'amountMl': w.amountMl})
+          .toList(),
+      'sleepRecords': repo.sleepRecords
+          .map(
+            (s) => {
+              'dateKey': s.dateKey,
+              'durationHours': s.durationHours,
+              'bedtime': '${s.bedtimeHour}:${s.bedtimeMinute.toString().padLeft(2, '0')}',
+              'wake': '${s.wakeHour}:${s.wakeMinute.toString().padLeft(2, '0')}',
+            },
+          )
+          .toList(),
+      'vitals': repo.vitals
+          .map(
+            (v) => {
+              'dateKey': v.dateKey,
+              'type': v.type,
+              'value': v.value,
+              'secondaryValue': v.secondaryValue,
+              'unit': v.unit,
+            },
+          )
+          .toList(),
+      'medicines': repo.medicines
+          .map((m) => {'name': m.name, 'dosage': m.dosage, 'time': m.time})
+          .toList(),
+      'moodRecords': repo.moodRecords
+          .map((m) => {'dateKey': m.dateKey, 'label': m.label, 'notes': m.notes})
+          .toList(),
+      'symptomRecords': repo.symptomRecords
+          .map(
+            (s) => {
+              'dateKey': s.dateKey,
+              'symptom': s.symptom,
+              'severity': s.severity,
+              'notes': s.notes,
+            },
+          )
+          .toList(),
+    };
+    final jsonText = const JsonEncoder.withIndent('  ').convert(payload);
+    await Clipboard.setData(ClipboardData(text: jsonText));
+    if (!mounted) return;
+    showMessage(
+      'Health data exported to clipboard as JSON (${jsonText.length} characters).',
+    );
   }
 
   Widget logoutButton() {
@@ -579,7 +996,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         style: OutlinedButton.styleFrom(
           foregroundColor: orange,
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.dynamicCard,
           side: const BorderSide(
             color: Color(0xFFFFD9CB),
           ),
@@ -594,7 +1011,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: bg,
+      color: AppColors.background(context, light: bg),
       child: SafeArea(
         top: false,
         bottom: false,
@@ -615,10 +1032,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   privacySection(),
                   const SizedBox(height: 25),
                   logoutButton(),
-                  const SizedBox(height: 18),
-                  const Center(
+                  const SizedBox(height: 10),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: _showDeleteAccountDialog,
+                      icon: Icon(
+                        Icons.delete_forever_outlined,
+                        size: 18,
+                        color: Colors.red.shade700,
+                      ),
+                      label: Text(
+                        'Delete account',
+                        style: TextStyle(
+                          color: Colors.red.shade700,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Center(
                     child: Text(
-                      'Lumora Health  •  Version 1.0.0',
+                      'Health Tracker  •  Version 1.0.0',
                       style: TextStyle(
                         color: grey,
                         fontSize: 10,

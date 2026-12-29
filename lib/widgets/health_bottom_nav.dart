@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import '../utils/app_themes.dart';
 
 class HealthBottomNav extends StatelessWidget {
   final int selectedIndex;
@@ -58,11 +59,11 @@ class HealthBottomNav extends StatelessWidget {
       child: Container(
         height: 70,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: AppColors.card(context),
           border: Border(
             top: BorderSide(
-              color: Color(0xFFEEF0F3),
+              color: AppColors.divider(context),
             ),
           ),
         ),

@@ -1,5 +1,8 @@
-
 import 'package:flutter/material.dart';
+import '../repositories/health_repository.dart';
+import '../utils/date_utils.dart';
+import '../utils/error_messages.dart';
+import '../utils/app_themes.dart';
 
 class NotificationsScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -26,75 +29,65 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color grey = Color(0xFF84909D);
-  static const Color background = Color(0xFFF7F8FA);
-  static const Color peach = Color(0xFFFFF1EB);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get grey => AppColors.dynamicMuted(const Color(0xFF84909D));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF7F8FA));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF1EB));
 
   bool showUnreadOnly = false;
-
-  late List<_HealthNotification> notifications;
 
   @override
   void initState() {
     super.initState();
+    // Ensure listeners are active and sync any delivered/due local reminders.
+    HealthRepository.instance.ensureBound();
+    HealthRepository.instance.syncDeviceNotifications();
+  }
 
-    notifications = [
-      _HealthNotification(
-        id: 1,
-        title: 'Time to hydrate',
-        message: 'A little water break will keep you refreshed.',
-        time: '10 min ago',
-        icon: Icons.water_drop_outlined,
-        type: 'water',
-        unread: true,
-      ),
-      _HealthNotification(
-        id: 2,
-        title: 'Medicine reminder',
-        message: 'Remember to take your scheduled medicine.',
-        time: '35 min ago',
-        icon: Icons.medication_outlined,
-        type: 'medicine',
-        unread: true,
-      ),
-      _HealthNotification(
-        id: 3,
-        title: 'Almost at your step goal',
-        message: 'You are making great progress today. Keep moving!',
-        time: '1 hour ago',
-        icon: Icons.directions_walk_rounded,
-        type: 'steps',
-        unread: true,
-      ),
-      _HealthNotification(
-        id: 4,
-        title: 'Sleep well tonight',
-        message: 'A consistent bedtime helps build healthy habits.',
-        time: 'Yesterday',
-        icon: Icons.nightlight_round,
-        type: 'sleep',
-        unread: false,
-      ),
-      _HealthNotification(
-        id: 5,
-        title: 'Workout motivation',
-        message: 'A short workout can make a big difference.',
-        time: 'Yesterday',
-        icon: Icons.fitness_center_rounded,
-        type: 'workout',
-        unread: false,
-      ),
-      _HealthNotification(
-        id: 6,
-        title: 'Daily movement reminder',
-        message: 'Take a few minutes to stretch and walk.',
-        time: '2 days ago',
-        icon: Icons.favorite_outline_rounded,
-        type: 'steps',
-        unread: false,
-      ),
-    ];
+  IconData _iconForType(String type) {
+    switch (type) {
+      case 'water':
+        return Icons.water_drop_outlined;
+      case 'medicine':
+        return Icons.medication_outlined;
+      case 'sleep':
+        return Icons.nightlight_round;
+      case 'workout':
+        return Icons.fitness_center_rounded;
+      default:
+        return Icons.directions_walk_rounded;
+    }
+  }
+
+  List<_HealthNotification> get notifications {
+    final sorted = List.of(HealthRepository.instance.notifications)
+      ..sort((a, b) {
+        final cmp = b.createdAt.compareTo(a.createdAt);
+        if (cmp != 0) return cmp;
+        return b.id.compareTo(a.id);
+      });
+    return sorted
+        .map(
+          (n) => _HealthNotification(
+            id: n.id,
+            title: n.title,
+            message: n.message,
+            time: _formatTimestamp(n.createdAt),
+            icon: _iconForType(n.type),
+            type: n.type,
+            unread: n.unread,
+          ),
+        )
+        .toList();
+  }
+
+  String _formatTimestamp(DateTime createdAt) {
+    if (createdAt.millisecondsSinceEpoch <= 0) {
+      return 'Date unavailable';
+    }
+    final dateTime = HealthDateUtils.formatNotificationDateTime(createdAt);
+    final relative = HealthDateUtils.formatRelativeTime(createdAt);
+    return '$dateTime · $relative';
   }
 
   int get unreadCount =>
@@ -107,41 +100,127 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return notifications;
   }
 
-  void markAllAsRead() {
-    setState(() {
-      for (final item in notifications) {
-        item.unread = false;
-      }
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('All notifications marked as read.'),
-        backgroundColor: orange,
-      ),
-    );
-  }
-
-  void markAsRead(_HealthNotification item) {
-    setState(() {
-      item.unread = false;
-    });
-  }
-
-  void deleteNotification(_HealthNotification item) {
-    setState(() {
-      notifications.removeWhere(
-            (notification) => notification.id == item.id,
+  Future<void> markAllAsRead() async {
+    if (unreadCount == 0) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('All notifications are already read.'),
+          backgroundColor: orange,
+        ),
       );
-    });
+      return;
+    }
+    try {
+      await HealthRepository.instance.markAllNotificationsRead();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('All notifications marked as read.'),
+          backgroundColor: orange,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Notification removed.'),
-        backgroundColor: orange,
-        behavior: SnackBarBehavior.floating,
-      ),
+  Future<void> markAsRead(_HealthNotification item) async {
+    if (!item.unread) return;
+    try {
+      await HealthRepository.instance.markNotificationRead(item.id);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+
+  Future<bool> _confirmDeleteNotification(_HealthNotification item) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.dynamicCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: Text(
+            'Delete notification?',
+            style: TextStyle(
+              color: dark,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: Text(
+            'Remove "${item.title}" from your notifications?',
+            style: TextStyle(
+              color: grey,
+              fontSize: 13,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: dark),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text(
+                'Delete',
+                style: TextStyle(
+                  color: orange,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
+    return result == true;
+  }
+
+  Future<void> deleteNotification(
+    _HealthNotification item, {
+    bool alreadyConfirmed = false,
+  }) async {
+    if (!alreadyConfirmed) {
+      final confirmed = await _confirmDeleteNotification(item);
+      if (!confirmed || !mounted) return;
+    }
+    try {
+      await HealthRepository.instance.deleteNotification(item.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Notification removed.'),
+          backgroundColor: orange,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
   }
 
   void clearAll() {
@@ -149,18 +228,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.dynamicCard,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
-          title: const Text(
+          title: Text(
             'Clear notifications?',
             style: TextStyle(
               color: dark,
               fontWeight: FontWeight.w800,
             ),
           ),
-          content: const Text(
+          content: Text(
             'This will remove all notifications from the list.',
             style: TextStyle(
               color: grey,
@@ -170,17 +249,25 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
+              child: Text(
                 'Cancel',
                 style: TextStyle(color: dark),
               ),
             ),
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(dialogContext);
-                setState(() {
-                  notifications.clear();
-                });
+                try {
+                  await HealthRepository.instance.clearAllNotifications();
+                } catch (error) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(ErrorMessages.fromFirestore(error)),
+                      backgroundColor: Colors.red.shade700,
+                    ),
+                  );
+                }
               },
               child: const Text(
                 'Clear all',
@@ -228,10 +315,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             width: 39,
             height: 39,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.chevron_left_rounded,
               color: dark,
               size: 23,
@@ -239,7 +326,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
         ),
         const SizedBox(width: 11),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -252,7 +339,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   letterSpacing: 1.5,
                 ),
               ),
-              SizedBox(height: 3),
+              const SizedBox(height: 3),
               Text(
                 'Notifications',
                 style: TextStyle(
@@ -265,8 +352,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
         ),
         PopupMenuButton<String>(
-          color: Colors.white,
-          icon: const Icon(
+          color: AppColors.dynamicCard,
+          icon: Icon(
             Icons.more_vert_rounded,
             color: dark,
           ),
@@ -278,13 +365,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             }
           },
           itemBuilder: (context) => [
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'read',
-              child: Text('Mark all as read'),
+              child: Text(
+                'Mark all as read',
+                style: TextStyle(color: dark),
+              ),
             ),
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'clear',
-              child: Text('Clear all'),
+              child: Text(
+                'Clear all',
+                style: TextStyle(color: dark),
+              ),
             ),
           ],
         ),
@@ -309,7 +402,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(13),
             ),
             child: const Icon(
@@ -326,15 +419,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 Text(
                   unreadCount == 0
                       ? "You're all caught up!"
-                      : '$unreadCount unread notifications',
-                  style: const TextStyle(
+                      : '$unreadCount unread notification${unreadCount == 1 ? '' : 's'}',
+                  style: TextStyle(
                     color: dark,
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 5),
-                const Text(
+                Text(
                   'Your daily health updates in one place.',
                   style: TextStyle(
                     color: grey,
@@ -372,7 +465,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           TextButton(
             onPressed: markAllAsRead,
             child: const Text(
-              'Mark all read',
+              'Mark all as read',
               style: TextStyle(
                 color: orange,
                 fontSize: 11,
@@ -398,12 +491,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           vertical: 9,
         ),
         decoration: BoxDecoration(
-          color: selected ? orange : Colors.white,
+          color: selected ? orange : AppColors.dynamicCard,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: selected
                 ? orange
-                : const Color(0xFFE9ECEF),
+                : AppColors.dynamicDivider(const Color(0xFFE9ECEF)),
           ),
         ),
         child: Text(
@@ -437,9 +530,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             size: 25,
           ),
         ),
-        onDismissed: (_) => deleteNotification(item),
+        confirmDismiss: (_) => _confirmDeleteNotification(item),
+        onDismissed: (_) => deleteNotification(item, alreadyConfirmed: true),
         child: Material(
-          color: item.unread ? const Color(0xFFFFFAF7) : Colors.white,
+          color: item.unread
+              ? AppColors.dynamicPeach(const Color(0xFFFFFAF7))
+              : AppColors.dynamicCard,
           borderRadius: BorderRadius.circular(15),
           child: InkWell(
             onTap: () => openNotification(item),
@@ -450,8 +546,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 borderRadius: BorderRadius.circular(15),
                 border: Border.all(
                   color: item.unread
-                      ? const Color(0xFFFFE5D8)
-                      : const Color(0xFFEEF0F2),
+                      ? const Color(0xFFFFD8C4)
+                      : AppColors.dynamicDivider(const Color(0xFFEEF0F2)),
                 ),
               ),
               child: Row(
@@ -476,24 +572,61 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
                               child: Text(
                                 item.title,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: dark,
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: item.unread
+                                      ? FontWeight.w800
+                                      : FontWeight.w700,
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 6),
                             if (item.unread)
                               Container(
-                                width: 7,
-                                height: 7,
-                                decoration: const BoxDecoration(
-                                  color: orange,
-                                  shape: BoxShape.circle,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: orange.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: const BoxDecoration(
+                                        color: orange,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    const Text(
+                                      'Unread',
+                                      style: TextStyle(
+                                        color: orange,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else
+                              Text(
+                                'Read',
+                                style: TextStyle(
+                                  color: grey,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                           ],
@@ -501,20 +634,41 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         const SizedBox(height: 6),
                         Text(
                           item.message,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: grey,
                             fontSize: 11,
                             height: 1.5,
                           ),
                         ),
-                        const SizedBox(height: 9),
-                        Text(
-                          item.time,
-                          style: const TextStyle(
-                            color: orange,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.time,
+                                style: TextStyle(
+                                  color: item.unread ? orange : grey,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => deleteNotification(item),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Tooltip(
+                                  message: 'Delete notification',
+                                  child: Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: grey,
+                                    size: 18,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -528,6 +682,91 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
+  Widget loadingState() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
+      decoration: BoxDecoration(
+        color: AppColors.dynamicCard,
+        borderRadius: BorderRadius.circular(17),
+      ),
+      child: Column(
+        children: [
+          const SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(
+              color: orange,
+              strokeWidth: 2.5,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Loading notifications...',
+            style: TextStyle(
+              color: dark,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget errorState(String errorMessage) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+      decoration: BoxDecoration(
+        color: AppColors.dynamicCard,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: Colors.red.shade100),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.error_outline_rounded,
+            color: Colors.red.shade700,
+            size: 40,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Unable to load notifications',
+            style: TextStyle(
+              color: dark,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            errorMessage,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: grey,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: HealthRepository.instance.retryNotifications,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Retry'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: orange,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget emptyState() {
     return Container(
       width: double.infinity,
@@ -536,7 +775,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         horizontal: 20,
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(17),
       ),
       child: Column(
@@ -551,14 +790,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             showUnreadOnly
                 ? 'No unread notifications'
                 : 'No notifications',
-            style: const TextStyle(
+            style: TextStyle(
               color: dark,
               fontSize: 15,
               fontWeight: FontWeight.w800,
             ),
           ),
           const SizedBox(height: 7),
-          const Text(
+          Text(
             'Your health updates will appear here.',
             textAlign: TextAlign.center,
             style: TextStyle(
@@ -573,43 +812,55 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final items = visibleNotifications;
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        final repo = HealthRepository.instance;
+        final items = visibleNotifications;
+        final isLoading = repo.notificationsLoading && notifications.isEmpty;
+        final error = repo.notificationsError;
 
-    return ColoredBox(
-      color: background,
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 25),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  header(),
-                  const SizedBox(height: 20),
-                  summaryCard(),
-                  const SizedBox(height: 20),
-                  filterTabs(),
-                  const SizedBox(height: 14),
-                  if (items.isEmpty)
-                    emptyState()
-                  else
-                    ...items.map(notificationTile),
-                ],
+        return ColoredBox(
+          color: background,
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 25),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      header(),
+                      const SizedBox(height: 20),
+                      summaryCard(),
+                      const SizedBox(height: 20),
+                      filterTabs(),
+                      const SizedBox(height: 14),
+                      if (isLoading)
+                        loadingState()
+                      else if (error != null && notifications.isEmpty)
+                        errorState(error)
+                      else if (items.isEmpty)
+                        emptyState()
+                      else
+                        ...items.map(notificationTile),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
 class _HealthNotification {
-  final int id;
+  final String id;
   final String title;
   final String message;
   final String time;

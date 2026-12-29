@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'health_onboarding_screen.dart';
 import 'login_screen.dart';
+import '../utils/app_themes.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
-  static const Color background = Color(0xFFFFF4EF);
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFFFF4EF));
   static const Color primary = Color(0xFFFF6938);
-  static const Color darkText = Color(0xFF263344);
-  static const Color secondaryText = Color(0xFF687587);
+  static Color get darkText => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get secondaryText => AppColors.dynamicMuted(const Color(0xFF687587));
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +32,7 @@ class WelcomeScreen extends StatelessWidget {
 
                       // App Logo and Name
                       Row(
-                        children: const [
+                        children: [
                           Icon(
                             Icons.favorite_rounded,
                             color: primary,
@@ -67,8 +68,8 @@ class WelcomeScreen extends StatelessWidget {
                               Container(
                                 width: 165,
                                 height: 165,
-                                decoration: const BoxDecoration(
-                                  color: Colors.white,
+                                decoration: BoxDecoration(
+                                  color: AppColors.dynamicCard,
                                   shape: BoxShape.circle,
                                 ),
                               ),
@@ -82,8 +83,8 @@ class WelcomeScreen extends StatelessWidget {
                                 right: 22,
                                 child: Container(
                                   padding: const EdgeInsets.all(10),
-                                  decoration: const BoxDecoration(
-                                    color: Colors.white,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.dynamicCard,
                                     shape: BoxShape.circle,
                                   ),
                                   child: const Icon(
@@ -98,8 +99,8 @@ class WelcomeScreen extends StatelessWidget {
                                 left: 20,
                                 child: Container(
                                   padding: const EdgeInsets.all(10),
-                                  decoration: const BoxDecoration(
-                                    color: Colors.white,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.dynamicCard,
                                     shape: BoxShape.circle,
                                   ),
                                   child: const Icon(
@@ -117,7 +118,7 @@ class WelcomeScreen extends StatelessWidget {
                       const SizedBox(height: 42),
 
                       // Main Heading
-                      const Text(
+                      Text(
                         'Welcome to\nHealth Tracker',
                         style: TextStyle(
                           fontFamily: 'Roboto',
@@ -131,7 +132,7 @@ class WelcomeScreen extends StatelessWidget {
                       const SizedBox(height: 16),
 
                       // Description
-                      const Text(
+                      Text(
                         'Your health journey starts here. '
                             'Track your daily activity, monitor '
                             'your wellness, and build healthier '

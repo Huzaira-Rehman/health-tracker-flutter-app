@@ -1,7 +1,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../repositories/health_repository.dart';
+import '../utils/error_messages.dart';
 import 'main_navigation_screen.dart';
+import '../utils/app_themes.dart';
 
 class PersonalHealthSetupScreen extends StatefulWidget {
   const PersonalHealthSetupScreen({super.key});
@@ -14,9 +17,9 @@ class PersonalHealthSetupScreen extends StatefulWidget {
 class _PersonalHealthSetupScreenState
     extends State<PersonalHealthSetupScreen> {
   static const Color orange = Color(0xFFFF6938);
-  static const Color darkText = Color(0xFF263344);
-  static const Color secondaryText = Color(0xFF687587);
-  static const Color border = Color(0xFFE4E8EE);
+  static Color get darkText => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get secondaryText => AppColors.dynamicMuted(const Color(0xFF687587));
+  static Color get border => AppColors.dynamicDivider(const Color(0xFFE4E8EE));
 
   final _formKey = GlobalKey<FormState>();
 
@@ -40,6 +43,8 @@ class _PersonalHealthSetupScreenState
     'Sleep better',
   };
 
+  bool _isSaving = false;
+
   @override
   void dispose() {
     _ageController.dispose();
@@ -48,22 +53,46 @@ class _PersonalHealthSetupScreenState
     super.dispose();
   }
 
-  void _finishSetup() {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _finishSetup() async {
+    if (_isSaving || !_formKey.currentState!.validate()) return;
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const MainNavigationScreen(),
-      ),
-          (route) => false,
-    );
+    setState(() => _isSaving = true);
+
+    try {
+      await HealthRepository.instance.saveOnboardingSetup(
+        age: int.parse(_ageController.text.trim()),
+        heightCm: double.parse(_heightController.text.trim()),
+        weightKg: double.parse(_weightController.text.trim()),
+        activityLevel: _activityLevel,
+        selectedGoals: _selectedGoals.toList(),
+      );
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const MainNavigationScreen(),
+        ),
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorMessages.fromFirestore(error)),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
   }
 
   Widget _buildLabel(String label) {
     return Text(
       label,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 10,
         fontWeight: FontWeight.w800,
         letterSpacing: 0.7,
@@ -77,19 +106,25 @@ class _PersonalHealthSetupScreenState
     required String hint,
     required String suffix,
     required int maxValue,
+    bool allowDecimal = false,
   }) {
     return TextFormField(
       controller: controller,
-      keyboardType: TextInputType.number,
+      keyboardType: allowDecimal
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : TextInputType.number,
       inputFormatters: [
-        FilteringTextInputFormatter.digitsOnly,
+        if (allowDecimal)
+          FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))
+        else
+          FilteringTextInputFormatter.digitsOnly,
       ],
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         color: darkText,
       ),
       validator: (value) {
-        final number = int.tryParse(value ?? '');
+        final number = double.tryParse((value ?? '').trim());
 
         if (number == null || number <= 0 || number > maxValue) {
           return 'Invalid $hint';
@@ -99,7 +134,7 @@ class _PersonalHealthSetupScreenState
       },
       decoration: InputDecoration(
         suffixText: suffix,
-        suffixStyle: const TextStyle(
+        suffixStyle: TextStyle(
           fontSize: 11,
           color: secondaryText,
         ),
@@ -108,14 +143,14 @@ class _PersonalHealthSetupScreenState
           vertical: 15,
         ),
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AppColors.dynamicCard,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
-          borderSide: const BorderSide(color: border),
+          borderSide: BorderSide(color: border),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
-          borderSide: const BorderSide(color: border),
+          borderSide: BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
@@ -135,7 +170,7 @@ class _PersonalHealthSetupScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F6F8),
+      backgroundColor: AppColors.dynamicBackground(const Color(0xFFF5F6F8)),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(
@@ -147,7 +182,7 @@ class _PersonalHealthSetupScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
@@ -178,7 +213,7 @@ class _PersonalHealthSetupScreenState
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'A little about you',
                   style: TextStyle(
                     fontSize: 29,
@@ -188,7 +223,7 @@ class _PersonalHealthSetupScreenState
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'This helps personalize your goals. '
                       'You can update these details anytime.',
                   style: TextStyle(
@@ -228,6 +263,7 @@ class _PersonalHealthSetupScreenState
                             hint: 'height',
                             suffix: 'cm',
                             maxValue: 250,
+                            allowDecimal: true,
                           ),
                         ],
                       ),
@@ -249,6 +285,7 @@ class _PersonalHealthSetupScreenState
                             hint: 'weight',
                             suffix: 'kg',
                             maxValue: 500,
+                            allowDecimal: true,
                           ),
                         ],
                       ),
@@ -263,12 +300,12 @@ class _PersonalHealthSetupScreenState
                           DropdownButtonFormField<String>(
                             initialValue: _activityLevel,
                             isExpanded: true,
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.chevron_right,
                               size: 18,
                               color: darkText,
                             ),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               color: darkText,
                             ),
@@ -278,14 +315,14 @@ class _PersonalHealthSetupScreenState
                                 vertical: 15,
                               ),
                               filled: true,
-                              fillColor: Colors.white,
+                              fillColor: AppColors.dynamicCard,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(13),
-                                borderSide: const BorderSide(color: border),
+                                borderSide: BorderSide(color: border),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(13),
-                                borderSide: const BorderSide(color: border),
+                                borderSide: BorderSide(color: border),
                               ),
                             ),
                             items: const [
@@ -320,7 +357,7 @@ class _PersonalHealthSetupScreenState
                   ],
                 ),
                 const SizedBox(height: 24),
-                const Text(
+                Text(
                   'What matters most?',
                   style: TextStyle(
                     fontSize: 15,
@@ -371,22 +408,32 @@ class _PersonalHealthSetupScreenState
                   width: double.infinity,
                   height: 54,
                   child: ElevatedButton(
-                    onPressed: _finishSetup,
+                    onPressed: _isSaving ? null : _finishSetup,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: orange,
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: orange.withValues(alpha: 0.6),
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(15),
                       ),
                     ),
-                    child: const Text(
-                      'Finish setup',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    child: _isSaving
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text(
+                            'Finish setup',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                   ),
                 ),
                 const SizedBox(height: 30),

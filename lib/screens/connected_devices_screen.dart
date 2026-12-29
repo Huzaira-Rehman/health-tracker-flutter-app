@@ -1,5 +1,8 @@
 
 import 'package:flutter/material.dart';
+import '../services/gps_tracking_service.dart';
+import '../services/phone_step_sensor_service.dart';
+import '../utils/app_themes.dart';
 
 class ConnectedDevicesScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -17,16 +20,10 @@ class ConnectedDevicesScreen extends StatefulWidget {
 class _ConnectedDevicesScreenState
     extends State<ConnectedDevicesScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color grey = Color(0xFF7C8796);
-  static const Color background = Color(0xFFF6F7F9);
-  static const Color peach = Color(0xFFFFF1EB);
-
-  bool automaticTracking = true;
-  bool watchConnected = true;
-  bool bandConnected = true;
-  bool bandSyncing = true;
-  bool heartRateConnected = false;
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get grey => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF1EB));
 
   void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -48,10 +45,10 @@ class _ConnectedDevicesScreenState
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.chevron_left_rounded,
               color: dark,
               size: 24,
@@ -59,7 +56,7 @@ class _ConnectedDevicesScreenState
           ),
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -109,7 +106,7 @@ class _ConnectedDevicesScreenState
         color: peach,
         borderRadius: BorderRadius.circular(19),
         border: Border.all(
-          color: const Color(0xFFFFE4D8),
+          color: AppColors.dynamicPeach(const Color(0xFFFFE4D8)),
         ),
       ),
       child: Row(
@@ -119,7 +116,7 @@ class _ConnectedDevicesScreenState
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(13),
             ),
             child: const Icon(
@@ -133,8 +130,8 @@ class _ConnectedDevicesScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Automatic tracking',
+                Text(
+                  'Phone-based tracking',
                   style: TextStyle(
                     color: dark,
                     fontSize: 15,
@@ -142,8 +139,8 @@ class _ConnectedDevicesScreenState
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'Connect your wearable devices to keep your daily activity and health data in sync.',
+                Text(
+                  'Health Tracker uses your phone\'s built-in step counter and GPS sensors directly — no smartwatch or external band is required.',
                   style: TextStyle(
                     color: grey,
                     fontSize: 11,
@@ -153,7 +150,7 @@ class _ConnectedDevicesScreenState
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Auto sync',
                         style: TextStyle(
@@ -166,11 +163,24 @@ class _ConnectedDevicesScreenState
                     Transform.scale(
                       scale: 0.8,
                       child: Switch(
-                        value: automaticTracking,
-                        onChanged: (value) {
-                          setState(() {
-                            automaticTracking = value;
-                          });
+                        value: PhoneStepSensorService.instance.isListening,
+                        onChanged: (value) async {
+                          final sensor = PhoneStepSensorService.instance;
+                          if (value) {
+                            final ok = await sensor.start();
+                            if (!mounted) return;
+                            showMessage(
+                              sensor.statusMessage ??
+                                  (ok
+                                      ? 'Phone step counter enabled.'
+                                      : 'Sensor unavailable.'),
+                            );
+                          } else {
+                            await sensor.stop();
+                            if (!mounted) return;
+                            showMessage('Phone step counter paused.');
+                          }
+                          setState(() {});
                         },
                         activeThumbColor: Colors.white,
                         activeTrackColor: orange,
@@ -190,7 +200,7 @@ class _ConnectedDevicesScreenState
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Text(
+        Text(
           'Your devices',
           style: TextStyle(
             color: dark,
@@ -199,7 +209,7 @@ class _ConnectedDevicesScreenState
           ),
         ),
         Text(
-          '${[watchConnected, bandConnected, heartRateConnected].where((v) => v).length} connected',
+          '${[PhoneStepSensorService.instance.isListening, GpsTrackingService.instance.isActive].where((v) => v).length} active',
           style: const TextStyle(
             color: orange,
             fontSize: 11,
@@ -258,10 +268,10 @@ class _ConnectedDevicesScreenState
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
-          color: const Color(0xFFEDF0F2),
+          color: AppColors.dynamicDivider(const Color(0xFFEDF0F2)),
         ),
       ),
       child: Column(
@@ -288,7 +298,7 @@ class _ConnectedDevicesScreenState
                   children: [
                     Text(
                       name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: dark,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
@@ -297,7 +307,7 @@ class _ConnectedDevicesScreenState
                     const SizedBox(height: 5),
                     Text(
                       subtitle,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: grey,
                         fontSize: 10,
                       ),
@@ -315,10 +325,17 @@ class _ConnectedDevicesScreenState
                   ],
                 ),
               ),
-              const Icon(
-                Icons.more_horiz_rounded,
-                color: grey,
-                size: 22,
+              IconButton(
+                onPressed: () {
+                  showMessage(
+                    'No device connected. BLE / Health Connect setup is required.',
+                  );
+                },
+                icon: Icon(
+                  Icons.more_horiz_rounded,
+                  color: grey,
+                  size: 22,
+                ),
               ),
             ],
           ),
@@ -376,7 +393,7 @@ class _ConnectedDevicesScreenState
   }) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(22),
@@ -391,7 +408,7 @@ class _ConnectedDevicesScreenState
               children: [
                 Text(
                   name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: dark,
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
@@ -423,10 +440,10 @@ class _ConnectedDevicesScreenState
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(16),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
@@ -440,7 +457,7 @@ class _ConnectedDevicesScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Keep your devices nearby',
+                  'About phone sensor tracking',
                   style: TextStyle(
                     color: dark,
                     fontSize: 12,
@@ -449,7 +466,7 @@ class _ConnectedDevicesScreenState
                 ),
                 SizedBox(height: 5),
                 Text(
-                  'Make sure Bluetooth is enabled and your wearable device is charged before connecting.',
+                  'Step counting requires Android physical activity permission and a hardware step sensor. Sleep stages, heart rate, and SpO₂ are logged manually and never fabricated.',
                   style: TextStyle(
                     color: grey,
                     fontSize: 11,
@@ -466,7 +483,12 @@ class _ConnectedDevicesScreenState
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        PhoneStepSensorService.instance,
+        GpsTrackingService.instance,
+      ]),
+      builder: (context, _) => ColoredBox(
       color: background,
       child: SafeArea(
         top: false,
@@ -486,78 +508,53 @@ class _ConnectedDevicesScreenState
                   sectionHeader(),
                   const SizedBox(height: 14),
                   deviceCard(
-                    name: 'Lumora Watch S2',
-                    subtitle: 'Smartwatch · Activity tracking',
-                    icon: Icons.watch_rounded,
-                    connected: watchConnected,
+                    name: 'Phone step counter sensor',
+                    subtitle: PhoneStepSensorService.instance.statusMessage ??
+                        'Built-in Android hardware step counter',
+                    icon: Icons.directions_walk_rounded,
+                    connected: PhoneStepSensorService.instance.isListening,
                     syncing: false,
-                    actionLabel: 'Disconnect',
-                    onAction: () {
-                      if (watchConnected) {
-                        showDeviceOptions(
-                          name: 'Lumora Watch S2',
-                          onDisconnect: () {
-                            setState(() {
-                              watchConnected = false;
-                            });
-                            showMessage('Watch disconnected (UI demo)');
-                          },
-                        );
+                    actionLabel: 'Pause sensor',
+                    onAction: () async {
+                      final sensor = PhoneStepSensorService.instance;
+                      if (sensor.isListening) {
+                        await sensor.stop();
+                        if (!mounted) return;
+                        showMessage('Phone step counter paused.');
                       } else {
-                        setState(() {
-                          watchConnected = true;
-                        });
-                        showMessage('Watch connected (UI demo)');
-                      }
-                    },
-                  ),
-                  deviceCard(
-                    name: 'MoveFit Band',
-                    subtitle: 'Fitness band · Steps & sleep',
-                    icon: Icons.watch_outlined,
-                    connected: bandConnected,
-                    syncing: bandSyncing,
-                    actionLabel: bandSyncing
-                        ? 'Finish sync'
-                        : 'Sync now',
-                    onAction: () {
-                      if (!bandConnected) {
-                        setState(() {
-                          bandConnected = true;
-                          bandSyncing = true;
-                        });
-                        showMessage('Band connected (UI demo)');
-                      } else {
-                        setState(() {
-                          bandSyncing = !bandSyncing;
-                        });
+                        await sensor.start();
+                        if (!mounted) return;
                         showMessage(
-                          bandSyncing
-                              ? 'Sync started (UI demo)'
-                              : 'Sync completed (UI demo)',
+                          sensor.statusMessage ?? 'Updated sensor status.',
                         );
                       }
+                      setState(() {});
                     },
                   ),
                   deviceCard(
-                    name: 'Heart rate device',
-                    subtitle: 'Bluetooth heart rate monitor',
-                    icon: Icons.favorite_border_rounded,
-                    connected: heartRateConnected,
+                    name: 'Phone GPS & distance tracking',
+                    subtitle: 'Outdoor walking, running & cycling sessions',
+                    icon: Icons.gps_fixed_rounded,
+                    connected: GpsTrackingService.instance.isActive,
                     syncing: false,
-                    actionLabel: 'Disconnect',
+                    actionLabel: 'Active in workout',
                     onAction: () {
-                      if (heartRateConnected) {
-                        setState(() {
-                          heartRateConnected = false;
-                        });
-                        showMessage('Device disconnected (UI demo)');
-                      } else {
-                        setState(() {
-                          heartRateConnected = true;
-                        });
-                        showMessage('Device connected (UI demo)');
-                      }
+                      showMessage(
+                        'Start Outdoor Walking in Workouts to activate live phone GPS distance tracking.',
+                      );
+                    },
+                  ),
+                  deviceCard(
+                    name: 'Heart rate & SpO₂ sensors',
+                    subtitle: 'Manual entry only · No dedicated phone sensor assumed',
+                    icon: Icons.favorite_border_rounded,
+                    connected: false,
+                    syncing: false,
+                    actionLabel: 'Manual entry',
+                    onAction: () {
+                      showMessage(
+                        'Most phones lack clinical heart-rate/SpO₂ sensors. Record verified readings manually in the Vitals screens.',
+                      );
                     },
                   ),
                   const SizedBox(height: 6),
@@ -568,6 +565,7 @@ class _ConnectedDevicesScreenState
           ),
         ),
       ),
+    ),
     );
   }
 }

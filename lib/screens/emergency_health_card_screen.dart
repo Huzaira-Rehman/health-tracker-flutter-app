@@ -1,8 +1,9 @@
 
 import 'package:flutter/material.dart';
-import '../models/health_models.dart';
-import '../services/auth_service.dart';
-import '../services/firestore_service.dart';
+import '../models/user_profile_model.dart';
+import '../repositories/health_repository.dart';
+import '../utils/error_messages.dart';
+import '../utils/app_themes.dart';
 
 class EmergencyHealthCardScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -20,41 +21,23 @@ class EmergencyHealthCardScreen extends StatefulWidget {
 class _EmergencyHealthCardScreenState
     extends State<EmergencyHealthCardScreen> {
   static const Color orange = Color(0xFFFF663B);
-  static const Color dark = Color(0xFF263344);
-  static const Color grey = Color(0xFF7C8796);
-  static const Color background = Color(0xFFF6F7F9);
-  static const Color peach = Color(0xFFFFF1EB);
+  static Color get dark => AppColors.dynamicText(const Color(0xFF263344));
+  static Color get grey => AppColors.dynamicMuted(const Color(0xFF7C8796));
+  static Color get background => AppColors.dynamicBackground(const Color(0xFFF6F7F9));
+  static Color get peach => AppColors.dynamicPeach(const Color(0xFFFFF1EB));
 
-  String fullName = 'Sarah Ahmed';
-  String bloodGroup = 'O+';
-  String age = '22';
-  String allergies = 'Penicillin, peanuts';
-  String emergencyContact = 'Amina Ahmed';
-  String emergencyPhone = '+1 555 0142';
-  String medicalNotes = 'Carries an asthma inhaler';
-
-  @override
-  void initState() {
-    super.initState();
-    _loadCard();
-  }
-
-  Future<void> _loadCard() async {
-    if (!AuthService.instance.isSignedIn) return;
-    final card = await FirestoreService.instance.getEmergencyCard();
-    if (!mounted || card == null) return;
-    setState(() {
-      if (card.fullName.isNotEmpty) fullName = card.fullName;
-      if (card.bloodGroup.isNotEmpty) bloodGroup = card.bloodGroup;
-      if (card.age.isNotEmpty) age = card.age;
-      if (card.allergies.isNotEmpty) allergies = card.allergies;
-      if (card.emergencyContact.isNotEmpty) {
-        emergencyContact = card.emergencyContact;
-      }
-      if (card.emergencyPhone.isNotEmpty) emergencyPhone = card.emergencyPhone;
-      if (card.medicalNotes.isNotEmpty) medicalNotes = card.medicalNotes;
-    });
-  }
+  EmergencyCard get _card => HealthRepository.instance.emergencyCard;
+  String get fullName => _card.fullName.isNotEmpty
+      ? _card.fullName
+      : (HealthRepository.instance.profile?.fullName ?? '');
+  String get bloodGroup => _card.bloodGroup;
+  String get age => _card.age.isNotEmpty
+      ? _card.age
+      : (HealthRepository.instance.profile?.age?.toString() ?? '');
+  String get allergies => _card.allergies;
+  String get emergencyContact => _card.emergencyContact;
+  String get emergencyPhone => _card.emergencyPhone;
+  String get medicalNotes => _card.medicalNotes;
 
   void editHealthCard() {
     final nameController = TextEditingController(text: fullName);
@@ -73,7 +56,7 @@ class _EmergencyHealthCardScreenState
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.dynamicCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(24),
@@ -95,7 +78,7 @@ class _EmergencyHealthCardScreenState
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Edit emergency card',
                         style: TextStyle(
                           color: dark,
@@ -111,7 +94,7 @@ class _EmergencyHealthCardScreenState
                         keyboardType: TextInputType.number,
                       ),
                       const SizedBox(height: 10),
-                      const Text(
+                      Text(
                         'Blood group',
                         style: TextStyle(
                           color: dark,
@@ -121,15 +104,20 @@ class _EmergencyHealthCardScreenState
                       ),
                       const SizedBox(height: 7),
                       DropdownButtonFormField<String>(
-                        initialValue: selectedBloodGroup,
+                        initialValue: const [
+                          '', 'A+', 'A-', 'B+', 'B-',
+                          'AB+', 'AB-', 'O+', 'O-',
+                        ].contains(selectedBloodGroup)
+                            ? selectedBloodGroup
+                            : '',
                         decoration: inputDecoration(),
-                        items: [
-                          'A+', 'A-', 'B+', 'B-',
+                        items: const [
+                          '', 'A+', 'A-', 'B+', 'B-',
                           'AB+', 'AB-', 'O+', 'O-',
                         ].map((group) {
                           return DropdownMenuItem(
                             value: group,
-                            child: Text(group),
+                            child: Text(group.isEmpty ? 'Not provided' : group),
                           );
                         }).toList(),
                         onChanged: (value) {
@@ -161,48 +149,40 @@ class _EmergencyHealthCardScreenState
                         width: double.infinity,
                         height: 48,
                         child: ElevatedButton(
-                          onPressed: () {
-                            setState(() {
-                              fullName = nameController.text.trim();
-                              age = ageController.text.trim();
-                              bloodGroup = selectedBloodGroup;
-                              allergies =
-                                  allergiesController.text.trim();
-                              emergencyContact =
-                                  contactController.text.trim();
-                              emergencyPhone =
-                                  phoneController.text.trim();
-                              medicalNotes =
-                                  notesController.text.trim();
-                            });
-
-                            Navigator.pop(sheetContext);
-
-                            if (AuthService.instance.isSignedIn) {
-                              FirestoreService.instance
-                                  .saveEmergencyCard(
-                                    EmergencyCardData(
-                                      fullName: fullName,
-                                      bloodGroup: bloodGroup,
-                                      age: age,
-                                      allergies: allergies,
-                                      emergencyContact: emergencyContact,
-                                      emergencyPhone: emergencyPhone,
-                                      medicalNotes: medicalNotes,
-                                    ),
-                                  )
-                                  .catchError((_) {});
-                            }
-
-                            ScaffoldMessenger.of(this.context)
-                                .showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Emergency card saved to Firebase!',
-                                ),
-                                backgroundColor: orange,
-                              ),
+                          onPressed: () async {
+                            final updated = EmergencyCard(
+                              fullName: nameController.text.trim(),
+                              age: ageController.text.trim(),
+                              bloodGroup: selectedBloodGroup,
+                              allergies: allergiesController.text.trim(),
+                              emergencyContact: contactController.text.trim(),
+                              emergencyPhone: phoneController.text.trim(),
+                              medicalNotes: notesController.text.trim(),
                             );
+
+                            try {
+                              await HealthRepository.instance
+                                  .saveEmergencyCard(updated);
+                              if (!sheetContext.mounted) return;
+                              Navigator.pop(sheetContext);
+                              if (!mounted) return;
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Emergency card saved!'),
+                                  backgroundColor: orange,
+                                ),
+                              );
+                            } catch (error) {
+                              if (!mounted) return;
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    ErrorMessages.fromFirestore(error),
+                                  ),
+                                  backgroundColor: Colors.red.shade700,
+                                ),
+                              );
+                            }
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: orange,
@@ -267,7 +247,7 @@ class _EmergencyHealthCardScreenState
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: dark,
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -278,7 +258,7 @@ class _EmergencyHealthCardScreenState
             controller: controller,
             keyboardType: keyboardType,
             maxLines: maxLines,
-            style: const TextStyle(
+            style: TextStyle(
               color: dark,
               fontSize: 13,
             ),
@@ -299,10 +279,10 @@ class _EmergencyHealthCardScreenState
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.dynamicCard,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.chevron_left_rounded,
               color: dark,
               size: 24,
@@ -310,7 +290,7 @@ class _EmergencyHealthCardScreenState
           ),
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -394,13 +374,15 @@ class _EmergencyHealthCardScreenState
                 ),
                 child: Center(
                   child: Text(
-                    fullName
-                        .trim()
-                        .split(RegExp(r'\s+'))
-                        .where((part) => part.isNotEmpty)
-                        .take(2)
-                        .map((part) => part[0].toUpperCase())
-                        .join(),
+                    fullName.trim().isEmpty
+                        ? 'HT'
+                        : fullName
+                            .trim()
+                            .split(RegExp(r'\s+'))
+                            .where((part) => part.isNotEmpty)
+                            .take(2)
+                            .map((part) => part[0].toUpperCase())
+                            .join(),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 19,
@@ -415,7 +397,7 @@ class _EmergencyHealthCardScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      fullName,
+                      fullName.isEmpty ? 'Not provided' : fullName,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,
@@ -485,7 +467,7 @@ class _EmergencyHealthCardScreenState
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: grey,
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
@@ -494,7 +476,7 @@ class _EmergencyHealthCardScreenState
                     const SizedBox(height: 5),
                     Text(
                       value.isEmpty ? 'Not provided' : value,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: dark,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
@@ -520,10 +502,10 @@ class _EmergencyHealthCardScreenState
   Widget informationCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
-          color: const Color(0xFFEDF0F2),
+          color: AppColors.dynamicDivider(const Color(0xFFEDF0F2)),
         ),
       ),
       child: Column(
@@ -531,12 +513,12 @@ class _EmergencyHealthCardScreenState
           infoTile(
             icon: Icons.bloodtype_outlined,
             title: 'Blood group',
-            value: bloodGroup,
+            value: _card.bloodGroup.isEmpty ? '' : _card.bloodGroup,
           ),
           infoTile(
             icon: Icons.cake_outlined,
             title: 'Age',
-            value: '$age years',
+            value: age.isEmpty ? '' : '$age years',
           ),
           infoTile(
             icon: Icons.warning_amber_rounded,
@@ -552,10 +534,10 @@ class _EmergencyHealthCardScreenState
   Widget contactCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
-          color: const Color(0xFFEDF0F2),
+          color: AppColors.dynamicDivider(const Color(0xFFEDF0F2)),
         ),
       ),
       child: Column(
@@ -581,10 +563,10 @@ class _EmergencyHealthCardScreenState
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.dynamicCard,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
-          color: const Color(0xFFEDF0F2),
+          color: AppColors.dynamicDivider(const Color(0xFFEDF0F2)),
         ),
       ),
       child: Row(
@@ -608,7 +590,7 @@ class _EmergencyHealthCardScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Medical notes',
                   style: TextStyle(
                     color: grey,
@@ -620,7 +602,7 @@ class _EmergencyHealthCardScreenState
                   medicalNotes.isEmpty
                       ? 'Not provided'
                       : medicalNotes,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: dark,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -643,7 +625,7 @@ class _EmergencyHealthCardScreenState
       ),
       child: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           color: dark,
           fontSize: 16,
           fontWeight: FontWeight.w800,
@@ -683,46 +665,51 @@ class _EmergencyHealthCardScreenState
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: background,
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 27),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  header(),
-                  const SizedBox(height: 21),
-                  identityCard(),
-                  sectionTitle('Medical information'),
-                  informationCard(),
-                  sectionTitle('Emergency contact'),
-                  contactCard(),
-                  sectionTitle('Important information'),
-                  notesCard(),
-                  const SizedBox(height: 24),
-                  editButton(),
-                  const SizedBox(height: 15),
-                  const Center(
-                    child: Text(
-                      'This information is entered by the user.',
-                      style: TextStyle(
-                        color: grey,
-                        fontSize: 10,
+    return ListenableBuilder(
+      listenable: HealthRepository.instance,
+      builder: (context, _) {
+        return ColoredBox(
+          color: background,
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 27),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 500),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      header(),
+                      const SizedBox(height: 21),
+                      identityCard(),
+                      sectionTitle('Medical information'),
+                      informationCard(),
+                      sectionTitle('Emergency contact'),
+                      contactCard(),
+                      sectionTitle('Important information'),
+                      notesCard(),
+                      const SizedBox(height: 24),
+                      editButton(),
+                      const SizedBox(height: 15),
+                      Center(
+                        child: Text(
+                          'This information is entered by the user and kept private.',
+                          style: TextStyle(
+                            color: grey,
+                            fontSize: 10,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
